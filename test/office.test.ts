@@ -16,6 +16,7 @@ import {
   saveBatch,
   saveTeacher,
   setNoticeStatus,
+  updateExpense,
   voidExpense,
   OFFLINE_AUDIENCES,
   ONLINE_AUDIENCES,
@@ -129,6 +130,23 @@ describe('expenses and the income statement', () => {
     const a = await recordExpense(db, ACTOR, v.value, null);
     expect(await recordExpense(db, ACTOR, v.value, null)).toBe(a);
     expect((await db.prepare('SELECT count(*) AS n FROM expenses').first<{ n: number }>())!.n).toBe(1);
+  });
+
+  it('edits every field of an expense, keeps its voucher number and logs old and new', async () => {
+    const base = { spentOn: today, category: 'Food', amountTaka: 760, description: '', method: 'cash', nonce: null };
+    const id = await recordExpense(db, ACTOR, base, null);
+    const was = await db.prepare('SELECT voucher_no AS n, voucher_key AS k FROM expenses WHERE id = ?').bind(id).first<{ n: number; k: string | null }>();
+    expect(await updateExpense(db, ACTOR, id, { ...base, category: 'Students food', amountTaka: 1230, description: 'fixed', method: 'bkash', party: 'Shop' }, 'k1')).toBe('ok');
+    const row = await db.prepare('SELECT * FROM expenses WHERE id = ?').bind(id).first<Record<string, unknown>>();
+    expect([row!.category, row!.amount_minor, row!.description, row!.method, row!.party, row!.voucher_key, row!.voucher_no]).toEqual(['Students food', 123_000, 'fixed', 'bkash', 'Shop', 'k1', was!.n]);
+    // No new image keeps the old one.
+    expect(await updateExpense(db, ACTOR, id, { ...base, amountTaka: 5 }, null)).toBe('ok');
+    expect((await db.prepare('SELECT voucher_key AS k FROM expenses WHERE id = ?').bind(id).first<{ k: string }>())!.k).toBe('k1');
+    const logged = await db.prepare("SELECT count(*) AS n FROM admin_events WHERE action = 'expense.edit'").first<{ n: number }>();
+    expect(logged!.n).toBe(2);
+    expect(await updateExpense(db, ACTOR, 'nope', base, null)).toBe('missing');
+    await voidExpense(db, ACTOR, id, 'mistake');
+    expect(await updateExpense(db, ACTOR, id, base, null)).toBe('voided');
   });
 
   it('adds online and offline income, takes off expenses, and leaves voided ones out', async () => {
