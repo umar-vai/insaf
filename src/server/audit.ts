@@ -65,6 +65,7 @@ export const ACTION_BN: Record<string, string> = {
   'exam.cancel': 'পরীক্ষা বাতিল',
   'expense.create': 'খরচ লেখা',
   'expense.void': 'খরচ বাতিল',
+  'expense.edit': 'খরচ সংশোধন',
   'expense.approved': 'খরচ অনুমোদন',
   'expense.rejected': 'খরচ নামঞ্জুর',
   'fee_online.start': 'অনলাইনে ফি দেওয়া শুরু',

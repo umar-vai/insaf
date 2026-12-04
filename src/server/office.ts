@@ -433,6 +433,51 @@ export async function voidExpense(db: D1Database, actor: string, id: string, rea
   return true;
 }
 
+export type EditResult = 'ok' | 'missing' | 'voided' | 'payroll' | 'closed' | 'allocated';
+
+/**
+ * Full edit of an expense in place: day, head, amount, method, party, fund,
+ * project, student, note and (optionally) a new voucher image. The voucher
+ * number and approval status stay as they are. Refused when the old or the new
+ * day is in a closed period, for a paid payroll expense, and for a changed
+ * amount or student once the cost is shared over a batch. Every change is
+ * written to the audit log with the old and the new values.
+ */
+export async function updateExpense(db: D1Database, actor: string, id: string, v: ExpenseInput, voucherKey: string | null): Promise<EditResult> {
+  const before = await getExpense(db, id);
+  if (!before) return 'missing';
+  if (before.voidedAt) return 'voided';
+  if (await db.prepare("SELECT 1 FROM payroll WHERE expense_id = ? AND status = 'paid'").bind(id).first()) return 'payroll';
+  if ((await dayIsClosed(db, before.spentOn)) || (await dayIsClosed(db, v.spentOn))) return 'closed';
+  const newMinor = v.amountTaka * 100;
+  const studentId = v.studentId ?? null;
+  if ((newMinor !== before.amountMinor || studentId !== before.studentId) && (await db.prepare('SELECT 1 FROM shared_expense_allocations WHERE expense_id = ?').bind(id).first())) return 'allocated';
+  const r = await db
+    .prepare(
+      `UPDATE expenses SET spent_on = ?2, category = ?3, amount_minor = ?4, description = ?5, method = ?6, party = ?7,
+         project_id = (SELECT id FROM acc_projects WHERE id = ?8), fund_id = (SELECT id FROM acc_funds WHERE id = ?9),
+         student_id = ?10, voucher_key = coalesce(?11, voucher_key), posted_account_id = ${postedAccount('?6')}
+       WHERE id = ?1 AND voided_at IS NULL AND spent_on > ${CLOSED_THROUGH_SQL} AND ?2 > ${CLOSED_THROUGH_SQL}`,
+    )
+    .bind(id, v.spentOn, v.category, newMinor, v.description, v.method, v.party ?? '', v.projectId ?? '', v.fundId ?? '', studentId, voucherKey)
+    .run();
+  if (!r.meta.changes) return 'closed';
+  const changes: Record<string, { from: unknown; to: unknown }> = {};
+  const note = (k: string, from: unknown, to: unknown) => from !== to && (changes[k] = { from, to });
+  note('day', before.spentOn, v.spentOn);
+  note('category', before.category, v.category);
+  note('amount', before.amountMinor / 100, v.amountTaka);
+  note('method', before.method, v.method);
+  note('party', before.party, v.party ?? '');
+  note('description', before.description, v.description);
+  note('fund', before.fundId, v.fundId || null);
+  note('project', before.projectId, v.projectId || null);
+  note('student', before.studentId, studentId);
+  if (voucherKey) changes.voucherImage = { from: before.voucherKey, to: voucherKey };
+  await log(db, actor, 'expense.edit', `expense:${id}`, { voucherNo: before.voucherNo, changes });
+  return 'ok';
+}
+
 const EXPENSE_SELECT = `SELECT x.id, x.student_id AS studentId, x.spent_on AS spentOn, x.category, x.amount_minor AS amountMinor, x.description, x.method, x.voucher_key AS voucherKey,
   x.recorded_by AS recordedBy, x.voided_at AS voidedAt, x.voided_by AS voidedBy, x.void_reason AS voidReason, x.status, x.decided_by AS decidedBy,
   x.voucher_no AS voucherNo, x.project_id AS projectId, p.name AS projectName, x.fund_id AS fundId, f.name AS fundName, x.party, x.checked_by AS checkedBy,
