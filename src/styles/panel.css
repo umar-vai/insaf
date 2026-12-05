@@ -127,6 +127,10 @@
   font-size: var(--text-xs);
   color: var(--color-text-muted);
 }
+.ui .kpi .delta {
+  grid-column: 1 / -1;
+  margin-top: var(--space-1);
+}
 .ui .kpi--warn .kpi__icon {
   background: var(--warn-100);
   color: var(--warn-700);

@@ -1,0 +1,409 @@
+---
+/**
+ * One date range picker for every admin report (Meta Ads Manager style):
+ * quick ranges on the left, two months side by side, start and end boxes,
+ * Update / Cancel / Reset, and an optional "compare with the previous period".
+ *
+ * It is a plain GET form, so a range is a shareable link
+ * (?from=2026-11-01&to=2026-11-30&compare=1) and works without JavaScript
+ * (the two date boxes). Every other filter already in the URL is kept as a
+ * hidden field, so applying a range never loses a fund, status or search.
+ * Nothing is applied until Update; Cancel and Escape restore the shown range.
+ */
+import Icon from '../Icon.astro';
+import { datePresets, isOpen, MAX_PERIOD_DAYS, PERIOD_PARAMS, previousPeriod, type OpenPeriod, type Period } from '../../lib/period';
+import { dayBn } from '../../lib/offline';
+
+interface Props {
+  period: Period | OpenPeriod;
+  today: string;
+  /** Show the "compare with previous period" switch. Pages that cannot compare pass false. */
+  compare?: boolean;
+  /** Page path to submit to. Defaults to the current page. */
+  action?: string;
+  alignEnd?: boolean;
+  /** Where Reset goes. Defaults to the same page with the picker's own parameters removed. */
+  resetHref?: string;
+}
+const { period, today, compare = true, action = Astro.url.pathname, alignEnd = false } = Astro.props;
+const presets = datePresets(today);
+const open = isOpen(period);
+const from = open ? '' : period.from;
+const to = open ? '' : period.to;
+const isCompare = !open && period.compare;
+
+const keep = [...Astro.url.searchParams.entries()].filter(([k]) => !(PERIOD_PARAMS as readonly string[]).includes(k));
+const reset = new URLSearchParams(keep);
+const resetHref = Astro.props.resetHref ?? `${action}${reset.size ? `?${reset}` : ''}`;
+const prev = !open && period.compare ? period.prev : from && to ? previousPeriod(from, to) : null;
+const note = !open && period.notices.length
+  ? [period.notices.includes('swapped') && 'শুরুর তারিখ শেষের পরে ছিল, তাই উল্টে নেওয়া হয়েছে।', period.notices.includes('future') && 'ভবিষ্যতের তারিখ বাদ দিয়ে আজ পর্যন্ত দেখানো হচ্ছে।', period.notices.includes('trimmed') && `সর্বোচ্চ ${MAX_PERIOD_DAYS} দিন দেখানো যায়, তাই শুরু এগিয়ে নেওয়া হয়েছে।`].filter(Boolean).join(' ')
+  : '';
+---
+
+<div class:list={['dr', { 'dr--end': alignEnd }]} data-range data-today={today} data-max={MAX_PERIOD_DAYS}>
+  <details>
+    <summary aria-haspopup="dialog">
+      <Icon name="calendar" size={18} />
+      <span class="dr__value">
+        <span class="dr__line">{open ? <strong>সব সময়</strong> : <>{period.label && <strong>{period.label}: </strong>}{dayBn(from)} – {dayBn(to)}</>}</span>
+        {isCompare && prev && <small>তুলনা: {dayBn(prev.from)} – {dayBn(prev.to)}</small>}
+      </span>
+      <Icon name="chevron" size={16} />
+    </summary>
+    <form method="get" action={action} class="dr__pop" role="dialog" aria-label="সময় বাছুন" novalidate>
+      {keep.map(([k, v]) => <input type="hidden" name={k} value={v} />)}
+      <div class="dr__body">
+        <aside class="dr__presets" aria-label="দ্রুত সময়">
+          <p>দ্রুত বাছাই</p>
+          {presets.map((p) => <button type="button" data-preset={p.key} data-from={p.from} data-to={p.to} aria-pressed="false">{p.label}</button>)}
+          <button type="button" data-custom aria-pressed="false">নিজের সময়</button>
+        </aside>
+        <div class="dr__main">
+          <div class="dr__nav" data-nav hidden>
+            <button type="button" data-prev aria-label="আগের মাস">‹</button>
+            <span class="dr__jump">
+              <select data-month aria-label="মাস"></select>
+              <select data-year aria-label="বছর"></select>
+            </span>
+            <button type="button" data-next aria-label="পরের মাস">›</button>
+          </div>
+          <div class="dr__cals" data-cals hidden></div>
+          <div class="dr__inputs">
+            <label>শুরুর তারিখ <input type="date" name="from" value={from} max={today} required data-input-from /></label>
+            <label>শেষের তারিখ <input type="date" name="to" value={to} max={today} required data-input-to /></label>
+          </div>
+          {
+            compare && (
+              <div class="dr__compare">
+                <input type="hidden" name="compare" value={isCompare ? '1' : '0'} data-compare-value />
+                <label><input type="checkbox" data-compare checked={isCompare} /> আগের সময়ের সাথে তুলনা করুন</label>
+                <p class="muted" data-compare-hint aria-live="polite"></p>
+              </div>
+            )
+          }
+          <p class="muted dr__hint" data-hint aria-live="polite">বাংলাদেশ সময় (ঢাকা)। দুটো তারিখই ধরা হয়। সর্বোচ্চ {MAX_PERIOD_DAYS} দিন।</p>
+        </div>
+      </div>
+      <footer>
+        <a href={resetHref} data-reset>রিসেট</a>
+        <button type="button" class="button button--ghost" data-cancel>বাতিল</button>
+        <button type="submit" class="button" data-apply>আপডেট</button>
+      </footer>
+    </form>
+  </details>
+  {note && <p class="dr__note" role="status">{note}</p>}
+</div>
+
+<script>
+  import '../../scripts/date-range.js';
+</script>
+
+<style>
+  .dr {
+    position: relative;
+    width: fit-content;
+    max-width: 100%;
+  }
+  .dr__note {
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-xs);
+    color: var(--warn-700);
+  }
+  summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 44px;
+    padding: 0.4rem var(--space-4);
+    cursor: pointer;
+    background: var(--color-surface);
+    color: var(--color-text);
+    border: 1px solid var(--color-line);
+    border-radius: 12px;
+    box-shadow: var(--shadow-sm);
+    font-weight: 500;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:hover,
+  details[open] > summary {
+    border-color: var(--green-700);
+  }
+  summary :global(svg) {
+    flex: none;
+    color: var(--green-700);
+  }
+  .dr__value {
+    display: grid;
+    gap: 0;
+    line-height: 1.4;
+    font-size: var(--text-sm);
+    text-align: left;
+  }
+  .dr__line {
+    display: block;
+  }
+  .dr__value small {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+  .dr__pop {
+    position: absolute;
+    top: calc(100% + var(--space-2));
+    left: 0;
+    z-index: 40;
+    width: min(46rem, calc(100vw - 2rem));
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+  }
+  .dr--end .dr__pop,
+  .dr--flip .dr__pop {
+    left: auto;
+    right: 0;
+  }
+  .dr__body {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr);
+  }
+  .dr__presets {
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    padding: var(--space-3) var(--space-2);
+    border-right: 1px solid var(--color-line);
+    background: var(--color-tint);
+    overflow: auto;
+  }
+  .dr__presets p {
+    margin: 0;
+    padding: var(--space-1) var(--space-2);
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+  .dr__presets button {
+    padding: 0.18rem var(--space-2);
+    text-align: left;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+  .dr__presets button:hover {
+    background: var(--mint-100);
+  }
+  .dr__presets button[aria-pressed='true'] {
+    background: var(--green-700);
+    color: var(--white);
+    font-weight: 600;
+  }
+  .dr__main {
+    min-width: 0;
+    display: grid;
+    gap: var(--space-3);
+    align-content: start;
+    padding: var(--space-3) var(--space-4);
+  }
+  .dr__nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .dr__nav > button {
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid var(--color-line);
+    border-radius: 10px;
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: 1.35rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .dr__nav > button:hover:not(:disabled) {
+    border-color: var(--green-700);
+  }
+  button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .dr__jump {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .dr__jump select {
+    width: auto;
+    min-width: 0;
+    padding: 0.3rem 0.6rem;
+    font-size: var(--text-sm);
+  }
+  .dr__cals {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+  .dr__cals :global(h3) {
+    margin: 0 0 var(--space-2);
+    text-align: center;
+    font-size: var(--text-sm);
+  }
+  .dr__cals :global(.dr__grid) {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    row-gap: 2px;
+  }
+  .dr__cals :global(.dr__grid > span) {
+    text-align: center;
+    font-size: 0.7rem;
+    color: var(--color-text-muted);
+    padding-bottom: 2px;
+  }
+  .dr__cals :global(.dr__grid button) {
+    min-width: 0;
+    height: 2.1rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-xs);
+    cursor: pointer;
+  }
+  .dr__cals :global(.dr__grid button:hover:not(:disabled)) {
+    background: var(--mint-100);
+    border-radius: 8px;
+  }
+  .dr__cals :global(.dr__grid button[aria-pressed='true']) {
+    background: var(--mint-100);
+  }
+  .dr__cals :global(.dr__grid button[data-edge='true']) {
+    background: var(--green-700);
+    color: var(--white);
+    font-weight: 700;
+  }
+  .dr__cals :global(.dr__grid button[data-start='true']) {
+    border-radius: 8px 0 0 8px;
+  }
+  .dr__cals :global(.dr__grid button[data-end='true']) {
+    border-radius: 0 8px 8px 0;
+  }
+  .dr__cals :global(.dr__grid button[data-start='true'][data-end='true']) {
+    border-radius: 8px;
+  }
+  .dr__cals :global(.dr__grid button[data-today='true']) {
+    box-shadow: inset 0 0 0 2px var(--gold-500);
+  }
+  .dr__cals :global(.dr__grid button:disabled) {
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
+  .dr__pop :global(button:focus-visible),
+  .dr__pop :global(input:focus-visible),
+  .dr__pop :global(select:focus-visible),
+  summary:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .dr__inputs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+  .dr__inputs label {
+    display: grid;
+    gap: var(--space-1);
+    font-size: var(--text-xs);
+  }
+  .dr__inputs input {
+    width: 100%;
+    min-width: 0;
+  }
+  .dr__compare {
+    display: grid;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+  }
+  .dr__compare label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .dr__compare input[type='checkbox'] {
+    width: 1.05rem;
+    height: 1.05rem;
+    accent-color: var(--green-700);
+  }
+  .dr__compare p:empty {
+    display: none;
+  }
+  .dr__compare p,
+  .dr__hint {
+    margin: 0;
+    font-size: var(--text-xs);
+  }
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--color-line);
+  }
+  footer a {
+    margin-right: auto;
+    font-size: var(--text-sm);
+  }
+  [hidden] {
+    display: none !important;
+  }
+  /* Tablet and phone: the panel opens in the page flow, full width, so nothing is clipped. */
+  @media (max-width: 64rem) {
+    .dr[data-range]:has(details[open]) {
+      width: 100%;
+    }
+    .dr__pop {
+      position: static;
+      margin-top: var(--space-2);
+      width: 100%;
+    }
+  }
+  @media (max-width: 42rem) {
+    .dr__body {
+      grid-template-columns: 1fr;
+    }
+    .dr__presets {
+      display: flex;
+      overflow-x: auto;
+      border-right: 0;
+      border-bottom: 1px solid var(--color-line);
+      max-height: none;
+    }
+    .dr__presets p {
+      display: none;
+    }
+    .dr__presets button {
+      white-space: nowrap;
+      flex: none;
+    }
+    .dr__cals {
+      grid-template-columns: 1fr;
+    }
+    .dr__cals :global(.dr__grid button) {
+      height: 2.5rem;
+    }
+    summary {
+      width: 100%;
+    }
+  }
+</style>

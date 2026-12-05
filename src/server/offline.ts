@@ -603,15 +603,18 @@ export async function offlineOverview(db: D1Database, today: string) {
 export type PaymentReportRow = OfflinePayment & { studentId: string; studentName: string; studentPhone: string; courseTitle: string };
 
 /** Everything received in one month ("2026-11"), by course and by method. */
-export async function monthReport(db: D1Database, month: string) {
+/** Fee receipts between two days (both included). */
+export const monthReport = (db: D1Database, month: string) => periodReport(db, `${month}-01`, `${month}-31`);
+
+export async function periodReport(db: D1Database, from: string, to: string) {
   const { results } = await db
     .prepare(
       `${PAYMENT_SELECT.replace(' FROM offline_payments p', `, s.id AS studentId, s.name AS studentName, s.phone AS studentPhone, c.title AS courseTitle
         FROM offline_payments p`)}
        JOIN offline_enrollments e ON e.id = p.enrollment_id JOIN offline_students s ON s.id = e.student_id JOIN offline_courses c ON c.id = e.course_id
-       WHERE p.paid_on LIKE ? ORDER BY p.paid_on, p.receipt_no`,
+       WHERE p.paid_on BETWEEN ? AND ? ORDER BY p.paid_on, p.receipt_no`,
     )
-    .bind(`${month}-%`)
+    .bind(from, to)
     .all<PaymentReportRow>();
   const valid = results.filter((r) => !r.voidedAt);
   const group = (key: (r: PaymentReportRow) => string) => {

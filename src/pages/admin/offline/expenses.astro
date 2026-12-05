@@ -6,7 +6,9 @@ import { decideExpense, expensesBetween, getExpense, parseExpenseForm, pendingEx
 import { getSettings } from '../../../server/settings';
 import { IMAGE_TYPES, storeUpload } from '../../../server/files';
 import { localsMayDo } from '../../../server/staff';
-import { addDays, addMonths, dayBn, EXPENSE_CATEGORIES, METHOD_BN, monthBn, PAY_METHODS, studentCode, todayDhaka, type PayMethod } from '../../../lib/offline';
+import DateRange from '../../../components/admin/DateRange.astro';
+import { parsePeriod } from '../../../lib/period';
+import { addDays, dayBn, EXPENSE_CATEGORIES, METHOD_BN, PAY_METHODS, studentCode, todayDhaka, type PayMethod } from '../../../lib/offline';
 import { bnDigits, taka } from '../../../lib/format';
 import AccountsNav from '../../../components/admin/AccountsNav.astro';
 import { GENERAL_FUND, listFunds, listProjects, newExpenseStage, voucherCode } from '../../../server/accounts';
@@ -110,10 +112,9 @@ if (Astro.request.method === 'POST') {
   return Astro.redirect(`/admin/offline/expenses?m=${v.value.spentOn.slice(0, 7)}&saved=1&done=${newId}${stage !== 'approved' ? `&waits=${stage}` : ''}`, 303);
 }
 
-const asked = Astro.url.searchParams.get('m') ?? '';
-const thisMonth = today.slice(0, 7);
-const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? asked : thisMonth;
-const [r, used, pending, s, projects, funds, closedDay] = await Promise.all([expensesBetween(env.DB, `${month}-01`, `${month}-31`), usedCategories(env.DB), pendingExpenses(env.DB), getSettings(env.DB), listProjects(env.DB), listFunds(env.DB), closedThrough(env.DB)]);
+const period = parsePeriod(Astro.url.searchParams, today);
+const month = period.from.slice(0, 7);
+const [r, used, pending, s, projects, funds, closedDay] = await Promise.all([expensesBetween(env.DB, period.from, period.to), usedCategories(env.DB), pendingExpenses(env.DB), getSettings(env.DB), listProjects(env.DB), listFunds(env.DB), closedThrough(env.DB)]);
 const nextDay = (d: string) => addDays(d, 1);
 const needsOwner = (minor: number) => s.expenseOwnerOver > 0 && minor > s.expenseOwnerOver * 100;
 const done = Astro.url.searchParams.get('done');
@@ -134,7 +135,7 @@ const top = r.byCategory[0]?.totalMinor ?? 1;
       <h1>খরচ ও ভাউচার</h1>
       <p>প্রতিষ্ঠানের প্রতিটি খরচ লিখে রাখুন, ভাউচারের ছবি থাকলে সাথে দিন। ভুল হলে মালিক কারণসহ বাতিল করতে পারেন, মুছে ফেলা যায় না।</p>
     </div>
-    <div class="actions"><a class="button" href="?new=1#new"><Icon name="plus" /> খরচ লিখুন</a></div>
+    <div class="actions"><DateRange period={period} today={today} compare={false} /><a class="button" href="?new=1#new"><Icon name="plus" /> খরচ লিখুন</a></div>
   </header>
 
   <AccountsNav />
@@ -194,16 +195,10 @@ const top = r.byCategory[0]?.totalMinor ?? 1;
     </form>
   </details>
 
-  <form class="toolbar" method="get">
-    <a class="button button--ghost" href={`?m=${addMonths(`${month}-01`, -1).slice(0, 7)}`} aria-label="আগের মাস">‹</a>
-    <input type="month" name="m" value={month} aria-label="মাস বাছুন" />
-    <button class="button button--ghost">দেখুন</button>
-    {month < thisMonth && <a class="button button--ghost" href={`?m=${addMonths(`${month}-01`, 1).slice(0, 7)}`} aria-label="পরের মাস">›</a>}
-  </form>
 
   <div class="cols cols--wide top">
     <section class="card">
-      <div class="card__head"><h2>{monthBn(month, true)} এর খরচ</h2><strong>{taka(r.totalMinor)}</strong></div>
+      <div class="card__head"><h2>{dayBn(period.from)} থেকে {dayBn(period.to)} এর খরচ</h2><strong>{taka(r.totalMinor)}</strong></div>
       {
         r.expenses.length === 0 ? (
           <div class="empty"><Icon name="wallet" size={28} /><p>এই মাসে কোনো খরচ লেখা হয়নি।</p></div>

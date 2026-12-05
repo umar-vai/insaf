@@ -38,7 +38,7 @@ const FUND_COLS = `f.id, f.slug, f.title, f.summary, f.story_text AS storyText, 
   f.member_goal AS memberGoal, f.preset_amounts AS presetAmounts, f.status, f.position`;
 
 /** A donor is counted once per phone number (or name, for gifts without one). */
-const DONOR_KEY = `CASE WHEN d.donor_phone <> '' THEN d.donor_phone ELSE lower(d.donor_name) END`;
+export const DONOR_KEY = `CASE WHEN d.donor_phone <> '' THEN d.donor_phone ELSE lower(d.donor_name) END`;
 
 /** Distinct people across both land funds, with completed member shares tracked separately. */
 export async function landDonorProgress(db: D1Database, purchaseId: string, memberId: string | undefined, shareMinor: number) {

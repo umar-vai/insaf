@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
-import { allEnrollments, monthReport } from '../../../../server/offline';
+import { allEnrollments, periodReport } from '../../../../server/offline';
 import { expensesBetween } from '../../../../server/office';
+import { parsePeriod } from '../../../../lib/period';
 import { METHOD_BN, OFFLINE_ENROLL_STATUS_BN, planBn, studentCode, todayDhaka, toCsv, type PayMethod } from '../../../../lib/offline';
 
 // Excel friendly CSV (UTF-8 with BOM so Bangla shows correctly).
@@ -41,7 +42,7 @@ export const GET: APIRoute = async ({ params, url }) => {
   } else if (params.kind === 'payments.csv') {
     const m = url.searchParams.get('m') ?? '';
     const month = /^\d{4}-\d{2}$/.test(m) ? m : '';
-    const r = await monthReport(env.DB, month || '____-__');
+    const r = await (month ? periodReport(env.DB, `${month}-01`, `${month}-31`) : periodReport(env.DB, '0000-01-01', '9999-12-31'));
     rows = [
       ['Receipt', 'Date', 'Student', 'Phone', 'Course', 'Amount (Tk)', 'Method', 'Reference', 'Note', 'Recorded by', 'Voided', 'Void reason'],
       ...r.payments.map((p) => [
@@ -61,9 +62,9 @@ export const GET: APIRoute = async ({ params, url }) => {
     ];
     name = `offline-payments-${month || 'all'}.csv`;
   } else if (params.kind === 'pnl.csv') {
-    const m = url.searchParams.get('m') ?? '';
-    const month = /^\d{4}-\d{2}$/.test(m) ? m : today.slice(0, 7);
-    const [income, spent] = await Promise.all([monthReport(env.DB, month), expensesBetween(env.DB, `${month}-01`, `${month}-31`)]);
+    const { from, to } = parsePeriod(url.searchParams, today);
+    const month = `${from}_${to}`;
+    const [income, spent] = await Promise.all([periodReport(env.DB, from, to), expensesBetween(env.DB, from, to)]);
     rows = [
       ['Type', 'Date', 'Head', 'Detail', 'Method', 'Amount (Tk)'],
       ...income.payments.filter((p) => !p.voidedAt).map((p) => ['Income', p.paidOn, p.courseTitle, `${p.studentName} (receipt ${p.receiptNo})`, METHOD_BN[p.method], tk(p.amountMinor)]),

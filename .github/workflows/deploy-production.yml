@@ -189,3 +189,4 @@ jobs:
 # Release full admission form, signed pledges and application review (migration 0006)
 # Release seven departments, poster features, admission notice and scheduled notices (migrations 0007, 0008)
 # Release donor CRM and accounting controls (migration 0009)
+# Release date range picker and madrasa overview (no migration)

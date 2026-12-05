@@ -1,14 +1,13 @@
 import { balancesAsOf, listAccounts, listFunds, listProjects, transactions, UNASSIGNED, type Txn } from './accounts';
-import { addDays, addMonths, isYmd } from '../lib/offline';
+import { addDays } from '../lib/offline';
+import { parsePeriod } from '../lib/period';
 
 // The cash book / fund ledger / project ledger view shared by the page and its CSV.
 
 export const LEDGER_LIMIT = 3000;
 
 export async function ledgerView(db: D1Database, p: URLSearchParams, today: string) {
-  const from = isYmd(p.get('from') ?? '') ? p.get('from')! : `${today.slice(0, 7)}-01`;
-  const toRaw = isYmd(p.get('to') ?? '') ? p.get('to')! : today;
-  const to = toRaw < from ? from : toRaw;
+  const { from, to } = parsePeriod(p, today, { fallback: 'this_month' });
   const filter = { account: (p.get('account') ?? '').slice(0, 40), fund: (p.get('fund') ?? '').slice(0, 40), project: (p.get('project') ?? '').slice(0, 40) };
   const [accounts, funds, projects, all] = await Promise.all([listAccounts(db), listFunds(db, true), listProjects(db, true), transactions(db, from, to, 50_000)]);
   const keep = (t: Txn) =>
@@ -45,20 +44,8 @@ export async function ledgerView(db: D1Database, p: URLSearchParams, today: stri
   return { from, to, filter, accounts, funds, projects, rows, opening, inMinor, outMinor, title, truncated: rowsAll.length > LEDGER_LIMIT };
 }
 
-/** The period of the statement: a preset (this month, last month, this year, last year) or two dates. */
+/** The period of the statement (a year to date unless the link names one). Kept for older callers: it is the shared parser. */
 export function statementRange(p: URLSearchParams, today: string): { from: string; to: string; preset: string } {
-  const y = Number(today.slice(0, 4));
-  const monthStart = `${today.slice(0, 7)}-01`;
-  const lastStart = addMonths(monthStart, -1);
-  const presets: Record<string, [string, string]> = {
-    month: [monthStart, today],
-    last: [lastStart, addDays(monthStart, -1)],
-    year: [`${y}-01-01`, today],
-    lastyear: [`${y - 1}-01-01`, `${y - 1}-12-31`],
-  };
-  const preset = p.get('p') ?? '';
-  if (presets[preset]) return { from: presets[preset]![0], to: presets[preset]![1], preset };
-  const from = isYmd(p.get('from') ?? '') ? p.get('from')! : `${y}-01-01`;
-  const toRaw = isYmd(p.get('to') ?? '') ? p.get('to')! : today;
-  return { from, to: toRaw < from ? from : toRaw > today ? today : toRaw, preset: p.has('from') ? '' : 'year' };
+  const r = parsePeriod(p, today, { fallback: 'this_year' });
+  return { from: r.from, to: r.to, preset: r.preset };
 }

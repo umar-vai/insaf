@@ -4,26 +4,25 @@ import Admin from '../../../layouts/Admin.astro';
 import Icon from '../../../components/Icon.astro';
 import BarChart from '../../../components/admin/BarChart.astro';
 import { monthlyFigures, profitAndLoss } from '../../../server/office';
-import { addMonths, dayBn, isYmd, monthBn, todayDhaka } from '../../../lib/offline';
+import { dayBn, monthBn, todayDhaka } from '../../../lib/offline';
+import DateRange from '../../../components/admin/DateRange.astro';
+import Delta from '../../../components/admin/Delta.astro';
+import { compareValues, parseGranularity, parsePeriod, periodQuery, trend } from '../../../lib/period';
+import { dailyMoney } from '../../../server/trends';
 import { bnDigits, taka } from '../../../lib/format';
 
 // The owner's view: online and offline income together, all expenses, and
-// what is left, for any range of dates.
+// what is left, for any range of dates, with an optional look at the period before.
 const today = todayDhaka();
-const p = Astro.url.searchParams;
-const monthStart = `${today.slice(0, 7)}-01`;
-const presets = {
-  month: [monthStart, today],
-  last: [addMonths(monthStart, -1), `${addMonths(monthStart, -1).slice(0, 7)}-31`],
-  quarter: [addMonths(monthStart, -2), today],
-  year: [`${today.slice(0, 4)}-01-01`, today],
-} as const;
-const preset = p.get('p') as keyof typeof presets | null;
-const [from, to] = preset && presets[preset] ? presets[preset] : [isYmd(p.get('from') ?? '') ? p.get('from')! : monthStart, isYmd(p.get('to') ?? '') ? p.get('to')! : today];
+const period = parsePeriod(Astro.url.searchParams, today);
+const { from, to } = period;
+const g = parseGranularity(Astro.url.searchParams.get('g'));
 const lastMonth = today.slice(0, 7);
 const firstYear = Number(today.slice(0, 4)) - 4;
-const [r, sixty] = await Promise.all([
+const [r, before, daily, sixty] = await Promise.all([
   profitAndLoss(env.DB, from, to),
+  period.compare ? profitAndLoss(env.DB, period.prev.from, period.prev.to) : Promise.resolve(null),
+  dailyMoney(env.DB, period.compare ? period.prev.from : from, to),
   monthlyFigures(env.DB, `${firstYear}-01`, lastMonth, { online: true, offline: true }),
 ]);
 const year = sixty.slice(-12);
@@ -38,7 +37,23 @@ const income = r.onlineMinor + r.offlineMinor;
 const net = income - r.expenseMinor;
 const margin = income ? Math.round((net / income) * 100) : null;
 const share = (v: number) => (income ? Math.round((v / income) * 100) : 0);
-const range = `from=${from}&to=${to}`;
+const range = periodQuery(period);
+const incomeDay = new Map<string, number>();
+for (const m of [daily.donations, daily.fees]) for (const [d, v] of m) incomeDay.set(d, (incomeDay.get(d) ?? 0) + v);
+const incomeTrend = trend(period, incomeDay, g);
+const expenseTrend = trend(period, daily.expenses, g);
+const STEP_BN = { day: 'দিন', week: 'সপ্তাহ', month: 'মাস' } as const;
+// Last period's figures, for the comparison.
+const prevIncome = before ? before.onlineMinor + before.offlineMinor : null;
+const prevNet = before && prevIncome !== null ? prevIncome - before.expenseMinor : null;
+const cIncome = compareValues(income, prevIncome);
+const cExpense = compareValues(r.expenseMinor, before?.expenseMinor, { lowerIsBetter: true });
+const cNet = compareValues(net, prevNet);
+const stepTabs = (['day', 'week', 'month'] as const).map((k) => {
+  const q = new URLSearchParams(Astro.url.searchParams);
+  q.set('g', k);
+  return { k, href: `?${q}` };
+});
 ---
 
 <Admin title="মোট আয় ব্যয়">
@@ -49,32 +64,44 @@ const range = `from=${from}&to=${to}`;
       <p>দান আর ছাত্রদের ফি মিলিয়ে মোট আয়, সব খরচ, আর লাভ। শুধু যাঁদের দুই অংশেরই অনুমতি আছে তাঁরা দেখেন।</p>
     </div>
     <div class="actions" data-noprint>
+      <DateRange period={period} today={today} />
       <a class="button button--ghost" href={`/admin/finance/pnl.csv?${range}`}><Icon name="download" /> আয় ব্যয় বিবরণী (Excel)</a>
       <button type="button" class="button button--ghost" data-print><Icon name="printer" /> PDF বা প্রিন্ট</button>
     </div>
   </header>
 
-  <form class="card range" method="get" data-noprint>
-    <nav class="tabs" aria-label="সময়">
-      <a href="?p=month" aria-current={preset === 'month' || (!preset && !p.get('from')) ? 'page' : undefined}>এই মাস</a>
-      <a href="?p=last" aria-current={preset === 'last' ? 'page' : undefined}>গত মাস</a>
-      <a href="?p=quarter" aria-current={preset === 'quarter' ? 'page' : undefined}>শেষ ৩ মাস</a>
-      <a href="?p=year" aria-current={preset === 'year' ? 'page' : undefined}>এই বছর</a>
-    </nav>
-    <label class="field"><span>থেকে</span><input type="date" name="from" value={from} /></label>
-    <label class="field"><span>পর্যন্ত</span><input type="date" name="to" value={to} /></label>
-    <button class="button">দেখুন</button>
-  </form>
-  <p class="muted"><small>{dayBn(from)} থেকে {dayBn(to)}</small></p>
+  <p class="muted"><small>{dayBn(from)} থেকে {dayBn(to)}{period.compare && ` · আগের সময়: ${dayBn(period.prev.from)} থেকে ${dayBn(period.prev.to)}`}</small></p>
 
   <div class="kpis">
-    <div class="kpi"><span class="kpi__icon"><Icon name="coins" /></span><span class="kpi__label">মোট আয়</span><strong class="kpi__value">{taka(income)}</strong><span class="kpi__hint">দান {taka(r.onlineMinor)} · ছাত্রদের ফি {taka(r.offlineMinor)}</span></div>
-    <div class="kpi kpi--warn"><span class="kpi__icon"><Icon name="wallet" /></span><span class="kpi__label">মোট খরচ</span><strong class="kpi__value">{taka(r.expenseMinor)}</strong></div>
-    <div class={`kpi ${net < 0 ? 'kpi--bad' : 'kpi--info'}`}><span class="kpi__icon"><Icon name="chart" /></span><span class="kpi__label">{net < 0 ? 'নিট ঘাটতি' : 'নিট লাভ'}</span><strong class="kpi__value">{taka(Math.abs(net))}</strong><span class="kpi__hint">{margin === null ? '' : `আয়ের ${bnDigits(Math.abs(margin))}%`}</span></div>
+    <a class="kpi" href={`/admin/finance/consolidated?${range}`}><span class="kpi__icon"><Icon name="coins" /></span><span class="kpi__label">মোট আয়</span><strong class="kpi__value">{taka(income)}</strong><span class="kpi__hint">দান {taka(r.onlineMinor)} · ছাত্রদের ফি {taka(r.offlineMinor)}</span>{period.compare && prevIncome !== null && <Delta change={cIncome} previous={taka(prevIncome)} />}</a>
+    <a class="kpi kpi--warn" href={`/admin/finance/consolidated?${range}`}><span class="kpi__icon"><Icon name="wallet" /></span><span class="kpi__label">মোট খরচ</span><strong class="kpi__value">{taka(r.expenseMinor)}</strong>{period.compare && before && <Delta change={cExpense} previous={taka(before.expenseMinor)} />}</a>
+    <a class={`kpi ${net < 0 ? 'kpi--bad' : 'kpi--info'}`} href={`/admin/finance/consolidated?${range}`}><span class="kpi__icon"><Icon name="chart" /></span><span class="kpi__label">{net < 0 ? 'নিট ঘাটতি' : 'নিট লাভ'}</span><strong class="kpi__value">{taka(Math.abs(net))}</strong><span class="kpi__hint">{margin === null ? '' : `আয়ের ${bnDigits(Math.abs(margin))}%`}</span>{period.compare && prevNet !== null && <Delta change={cNet} previous={`${prevNet < 0 ? '−' : ''}${taka(Math.abs(prevNet))}`} />}</a>
   </div>
 
   <section class="card block">
-    <div class="card__head"><h2>শেষ ১২ মাস: মোট আয় ও খরচ</h2></div>
+    <div class="card__head">
+      <h2>এই সময়ের আয় ও খরচ ({STEP_BN[incomeTrend.granularity]} অনুযায়ী)</h2>
+      <nav class="tabs" aria-label="কত ঘনঘন দেখাবে" data-noprint>{stepTabs.map((t) => <a href={t.href} aria-current={incomeTrend.granularity === t.k ? 'page' : undefined}>{STEP_BN[t.k]}</a>)}</nav>
+    </div>
+    <BarChart
+      caption="বাছাই করা সময়ের আয় ও খরচ" labelHead={STEP_BN[incomeTrend.granularity]}
+      series={[{ label: 'আয়', color: 'var(--chart-income)' }, { label: 'খরচ', color: 'var(--chart-expense)' }]}
+      rows={incomeTrend.labels.map((label, i) => ({ label, values: [incomeTrend.current[i]!, expenseTrend.current[i]!] }))}
+    />
+    {incomeTrend.previous && (
+      <>
+        <h3 class="sub">আয়: এই সময় আর আগের সময়</h3>
+        <BarChart
+          caption="এই সময়ের আয়ের সাথে আগের সময়ের আয়" labelHead={STEP_BN[incomeTrend.granularity]}
+          series={[{ label: 'এই সময়', color: 'var(--chart-income)' }, { label: 'আগের সময়', color: 'var(--gold-300)' }]}
+          rows={incomeTrend.labels.map((label, i) => ({ label, values: [incomeTrend.current[i]!, incomeTrend.previous![i]!] }))}
+        />
+      </>
+    )}
+  </section>
+
+  <section class="card block">
+    <div class="card__head"><h2>শেষ ১২ মাস: মোট আয় ও খরচ</h2><small class="muted">সময় বাছাইয়ের সাথে বদলায় না</small></div>
     <BarChart
       caption="শেষ বারো মাসের মোট আয় ও খরচ"
       series={[{ label: 'আয়', color: 'var(--chart-income)' }, { label: 'খরচ', color: 'var(--chart-expense)' }]}
@@ -83,7 +110,7 @@ const range = `from=${from}&to=${to}`;
   </section>
 
   <section class="card block">
-    <div class="card__head"><h2>বছর অনুযায়ী: আয়, খরচ ও লাভ</h2></div>
+    <div class="card__head"><h2>বছর অনুযায়ী: আয়, খরচ ও লাভ</h2><small class="muted">সময় বাছাইয়ের সাথে বদলায় না</small></div>
     <BarChart
       caption="শেষ পাঁচ বছরের মোট আয় ও খরচ"
       series={[{ label: 'আয়', color: 'var(--chart-income)' }, { label: 'খরচ', color: 'var(--chart-expense)' }]}
@@ -126,19 +153,6 @@ const range = `from=${from}&to=${to}`;
 </Admin>
 
 <style>
-  .range {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: var(--space-3);
-    margin-bottom: var(--space-2);
-  }
-  .range .tabs {
-    margin: 0;
-  }
-  .range .field {
-    width: 170px;
-  }
   .block {
     margin-top: var(--space-5);
   }

@@ -5,7 +5,9 @@ import Icon from '../../../../components/Icon.astro';
 import AccountsNav from '../../../../components/admin/AccountsNav.astro';
 import { DONATION_TRANSFER_CATEGORY, GENERAL_FUND, INCOME_CATEGORIES, listAccounts, listEntries, listFunds, listProjects, parseEntryForm, recordEntry, voidEntry, voucherCode } from '../../../../server/accounts';
 import { localsMayDo } from '../../../../server/staff';
-import { addMonths, dayBn, monthBn, todayDhaka } from '../../../../lib/offline';
+import { dayBn, todayDhaka } from '../../../../lib/offline';
+import DateRange from '../../../../components/admin/DateRange.astro';
+import { parsePeriod } from '../../../../lib/period';
 import { bnDigits, taka } from '../../../../lib/format';
 
 // Money in that is not a student fee (a grant, rent, a sale, money moved
@@ -33,10 +35,10 @@ if (Astro.request.method === 'POST') {
 }
 
 const q = Astro.url.searchParams;
-const asked = q.get('m') ?? '';
-const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? asked : today.slice(0, 7);
+const period = parsePeriod(q, today);
+const month = period.from.slice(0, 7);
 const kind = q.get('kind') === 'transfer' ? 'transfer' : 'income';
-const [accounts, funds, projects, entries] = await Promise.all([listAccounts(env.DB, false), listFunds(env.DB), listProjects(env.DB), listEntries(env.DB, `${month}-01`, `${month}-31`)]);
+const [accounts, funds, projects, entries] = await Promise.all([listAccounts(env.DB, false), listFunds(env.DB), listProjects(env.DB), listEntries(env.DB, period.from, period.to)]);
 const done = q.get('done') ? entries.find((e) => e.id === q.get('done')) : null;
 const ERR: Record<string, string> = {
   donation: 'সক্রিয় দানের রসিদ, ব্যাংক রেফারেন্স ও জমার অঙ্ক মিলিয়ে দেখুন। একই দান একবারই লিঙ্ক করা যায়।',
@@ -96,16 +98,10 @@ const totalIn = entries.filter((e) => e.kind === 'income' && !e.voidedAt).reduce
     </form>
   </section>
 
-  <form class="toolbar" method="get">
-    <a class="button button--ghost" href={`?m=${addMonths(`${month}-01`, -1).slice(0, 7)}`} aria-label="আগের মাস">‹</a>
-    <input type="month" name="m" value={month} aria-label="মাস বাছুন" />
-    <button class="button button--ghost">দেখুন</button>
-    {month < today.slice(0, 7) && <a class="button button--ghost" href={`?m=${addMonths(`${month}-01`, 1).slice(0, 7)}`} aria-label="পরের মাস">›</a>}
-  </form>
 
   <section class="card">
-    <div class="card__head"><h2>{monthBn(month, true)}</h2><strong>অন্যান্য আয় {taka(totalIn)}</strong></div>
-    {entries.length === 0 ? <div class="empty"><Icon name="coins" size={28} /><p>এই মাসে কিছু লেখা হয়নি।</p></div> : (
+    <div class="card__head"><div class="range-slot"><DateRange period={period} today={today} compare={false} /></div><strong>অন্যান্য আয় {taka(totalIn)}</strong></div>
+    {entries.length === 0 ? <div class="empty"><Icon name="coins" size={28} /><p>এই সময়ে কিছু লেখা হয়নি।</p></div> : (
       <div class="table-wrap"><table>
         <thead><tr><th>ভাউচার</th><th>তারিখ</th><th>খাত ও বিবরণ</th><th>হিসাব</th><th class="num">টাকা</th><th></th></tr></thead>
         <tbody>{entries.map((e) => (

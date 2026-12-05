@@ -1,0 +1,58 @@
+---
+/**
+ * The change against the previous period, drawn the same way everywhere:
+ * an arrow, a percent (or percentage points), coloured by whether the move is
+ * good for the madrasa. A zero before is "new", never an infinite percent.
+ */
+import { bnDigits } from '../../lib/format';
+import type { Change } from '../../lib/period';
+
+interface Props {
+  change: Change;
+  /** pp for rates (the gap is shown in percentage points), otherwise a percent. */
+  unit?: 'percent' | 'pp';
+  /** Text for the previous figure, shown small ("আগের সময়ে ৳১২,০০০"). */
+  previous?: string;
+}
+const { change, unit = 'percent', previous } = Astro.props;
+const n = (v: number) => bnDigits(Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 1 }));
+const text =
+  change.kind === 'new' ? 'নতুন' : change.kind === 'flat' ? 'অপরিবর্তিত' : change.kind === 'na' ? 'তুলনা নেই' : unit === 'pp' ? `${n(change.diff)} পয়েন্ট` : `${n(change.pct ?? 0)}%`;
+const arrow = change.kind === 'up' ? '▲' : change.kind === 'down' ? '▼' : change.kind === 'new' ? '▲' : '';
+const spoken = change.kind === 'up' ? 'বেড়েছে' : change.kind === 'down' ? 'কমেছে' : '';
+---
+
+<span class:list={['delta', `delta--${change.tone}`, `delta--${change.kind}`]} title={change.tone === 'good' ? 'ভালো দিকে' : change.tone === 'bad' ? 'খারাপ দিকে' : undefined}>
+  {arrow && <span aria-hidden="true">{arrow}</span>}
+  <span>{spoken && <span class="sr">{spoken} </span>}{text}</span>
+  {previous && <small>আগে {previous}</small>}
+</span>
+
+<style>
+  .delta {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3em;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+  .delta--good {
+    color: var(--good-700);
+  }
+  .delta--bad {
+    color: var(--bad-600);
+  }
+  .delta small {
+    font-weight: 400;
+    color: var(--color-text-muted);
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+</style>
