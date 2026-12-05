@@ -4,7 +4,9 @@ import Admin from '../../../../layouts/Admin.astro';
 import Icon from '../../../../components/Icon.astro';
 import AccountsNav from '../../../../components/admin/AccountsNav.astro';
 import { fundSummary, projectSummary, receiptsAndPayments } from '../../../../server/accounts';
-import { statementRange } from '../../../../server/accounts-ledger';
+import DateRange from '../../../../components/admin/DateRange.astro';
+import Delta from '../../../../components/admin/Delta.astro';
+import { compareValues, parsePeriod, periodQuery } from '../../../../lib/period';
 import { dayBn, todayDhaka } from '../../../../lib/offline';
 import { taka } from '../../../../lib/format';
 import { SITE } from '../../../../lib/site';
@@ -13,11 +15,12 @@ import { SITE } from '../../../../lib/site';
 // committee and auditors read: opening balance, every receipt and payment by
 // head, closing balance that matches the accounts. Printable and as Excel.
 const today = todayDhaka();
-const { from, to, preset } = statementRange(Astro.url.searchParams, today);
+const period = parsePeriod(Astro.url.searchParams, today, { fallback: 'this_year' });
+const { from, to } = period;
 const [s, funds, projects] = await Promise.all([receiptsAndPayments(env.DB, from, to), fundSummary(env.DB, from, to), projectSummary(env.DB, from, to)]);
 const check = s.openingMinor + s.newOpeningMinor + s.receiptsMinor - s.paymentsMinor;
 const signed = (m: number) => `${m < 0 ? '−' : ''}${taka(Math.abs(m))}`;
-const qs = `from=${from}&to=${to}`;
+const qs = periodQuery(period);
 ---
 
 <Admin title="আয় ব্যয় বিবরণী">
@@ -28,23 +31,13 @@ const qs = `from=${from}&to=${to}`;
       <p>{SITE.nameBn} · {dayBn(from)} থেকে {dayBn(to)}। শুরুতে হাতে কত ছিল, কোন খাতে কত এলো, কোন খাতে কত গেল, শেষে কত আছে। অডিট ও কমিটির সভার জন্য।</p>
     </div>
     <div class="actions" data-noprint>
+      <DateRange period={period} today={today} compare={false} />
       <a class="button button--ghost" href={`/admin/offline/accounts/statement.csv?${qs}`}><Icon name="download" /> Excel</a>
       <button type="button" class="button button--ghost" data-print><Icon name="printer" /> PDF বা প্রিন্ট</button>
     </div>
   </header>
   <AccountsNav />
 
-  <form class="card range" method="get" data-noprint>
-    <nav class="tabs" aria-label="সময়">
-      <a href="?p=month" aria-current={preset === 'month' ? 'page' : undefined}>এই মাস</a>
-      <a href="?p=last" aria-current={preset === 'last' ? 'page' : undefined}>গত মাস</a>
-      <a href="?p=year" aria-current={preset === 'year' ? 'page' : undefined}>এই বছর</a>
-      <a href="?p=lastyear" aria-current={preset === 'lastyear' ? 'page' : undefined}>গত বছর</a>
-    </nav>
-    <label class="field"><span>থেকে</span><input type="date" name="from" value={from} max={today} /></label>
-    <label class="field"><span>পর্যন্ত</span><input type="date" name="to" value={to} max={today} /></label>
-    <button class="button">দেখুন</button>
-  </form>
 
   <div class="rp">
     <section class="card">

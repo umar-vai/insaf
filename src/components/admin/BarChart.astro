@@ -8,8 +8,12 @@ interface Props {
   series: { label: string; color: string }[];
   rows: { label: string; values: number[] }[];
   caption: string;
+  /** Heading of the first table column: month by default, or day or week for a shorter step. */
+  labelHead?: string;
 }
-const { series, rows, caption } = Astro.props;
+const { series, rows, caption, labelHead = 'মাস' } = Astro.props;
+// About twelve labels fit; show every n-th so they never run into each other.
+const every = Math.max(1, Math.ceil(rows.length / 12));
 
 const W = 720;
 const H = 240;
@@ -67,7 +71,7 @@ const bar = (x: number, h: number, w: number) => {
               {series.map((s, k) => (
                 <path d={bar(x0 + k * (barW + 2), ((r.values[k] ?? 0) / 100 / top) * plotH, barW)} fill={s.color} />
               ))}
-              <text x={pad.left + band * i + band / 2} y={H - 10} text-anchor="middle" class="chart__tick">{r.label}</text>
+              <text x={pad.left + band * i + band / 2} y={H - 10} text-anchor="middle" class="chart__tick">{i % every === 0 ? r.label : ''}</text>
             </g>
           );
         })
@@ -78,7 +82,7 @@ const bar = (x: number, h: number, w: number) => {
   <details class="chart__table">
     <summary>সংখ্যাগুলো টেবিলে দেখুন</summary>
     <table>
-      <thead><tr><th>মাস</th>{series.map((s) => <th class="num">{s.label}</th>)}</tr></thead>
+      <thead><tr><th>{labelHead}</th>{series.map((s) => <th class="num">{s.label}</th>)}</tr></thead>
       <tbody>{rows.map((r) => <tr><td>{r.label}</td>{r.values.map((v) => <td class="num">{taka(v)}</td>)}</tr>)}</tbody>
     </table>
   </details>

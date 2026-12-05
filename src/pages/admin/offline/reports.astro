@@ -3,23 +3,28 @@ import { env } from 'cloudflare:workers';
 import Admin from '../../../layouts/Admin.astro';
 import Icon from '../../../components/Icon.astro';
 import BarChart from '../../../components/admin/BarChart.astro';
-import { monthReport } from '../../../server/offline';
+import { periodReport } from '../../../server/offline';
+import DateRange from '../../../components/admin/DateRange.astro';
+import Delta from '../../../components/admin/Delta.astro';
+import { compareValues, parsePeriod, periodQuery } from '../../../lib/period';
 import { expensesBetween, monthlyFigures } from '../../../server/office';
 import { addMonths, dayBn, METHOD_BN, monthBn, todayDhaka, type PayMethod } from '../../../lib/offline';
 import { bnDigits, taka } from '../../../lib/format';
 
-const thisMonth = todayDhaka().slice(0, 7);
-const asked = Astro.url.searchParams.get('m') ?? '';
-const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? asked : thisMonth;
-const [r, spent, year] = await Promise.all([
-  monthReport(env.DB, month),
-  expensesBetween(env.DB, `${month}-01`, `${month}-31`),
-  monthlyFigures(env.DB, addMonths(`${month}-01`, -11).slice(0, 7), month, { online: false, offline: true }),
+const today = todayDhaka();
+const period = parsePeriod(Astro.url.searchParams, today);
+const { from, to } = period;
+const range = periodQuery(period);
+const [r, spent, year, rBefore, spentBefore] = await Promise.all([
+  periodReport(env.DB, from, to),
+  expensesBetween(env.DB, from, to),
+  monthlyFigures(env.DB, addMonths(`${today.slice(0, 7)}-01`, -11).slice(0, 7), today.slice(0, 7), { online: false, offline: true }),
+  period.compare ? periodReport(env.DB, period.prev.from, period.prev.to) : Promise.resolve(null),
+  period.compare ? expensesBetween(env.DB, period.prev.from, period.prev.to) : Promise.resolve(null),
 ]);
 const net = r.totalMinor - spent.totalMinor;
-const label = new Intl.DateTimeFormat('bn-BD', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));
-const prev = addMonths(`${month}-01`, -1).slice(0, 7);
-const next = addMonths(`${month}-01`, 1).slice(0, 7);
+const netBefore = rBefore && spentBefore ? rBefore.totalMinor - spentBefore.totalMinor : null;
+const label = `${dayBn(from)} থেকে ${dayBn(to)}`;
 ---
 
 <Admin title="আয় ব্যয় রিপোর্ট">
@@ -27,29 +32,24 @@ const next = addMonths(`${month}-01`, 1).slice(0, 7);
     <div>
       <p class="eyebrow">হিসাব</p>
       <h1>আয় ব্যয় রিপোর্ট</h1>
-      <p>মাসে ফি হিসেবে কত টাকা এসেছে, কত খরচ হয়েছে, কত থাকল।</p>
+      <p>বাছাই করা সময়ে ফি হিসেবে কত টাকা এসেছে, কত খরচ হয়েছে, কত থাকল।</p>
     </div>
     <div class="actions" data-noprint>
-      <a class="button button--ghost" href={`/admin/offline/export/pnl.csv?m=${month}`}><Icon name="download" /> এই মাসের আয় ব্যয় (Excel)</a>
+      <DateRange period={period} today={today} />
+      <a class="button button--ghost" href={`/admin/offline/export/pnl.csv?${range}`}><Icon name="download" /> এই সময়ের আয় ব্যয় (Excel)</a>
       <button type="button" class="button button--ghost" data-print><Icon name="printer" /> PDF বা প্রিন্ট</button>
     </div>
   </header>
 
-  <form class="toolbar" method="get" data-noprint>
-    <a class="button button--ghost" href={`?m=${prev}`} aria-label="আগের মাস">‹</a>
-    <input type="month" name="m" value={month} aria-label="মাস বাছুন" />
-    <button class="button button--ghost">দেখুন</button>
-    {month < thisMonth && <a class="button button--ghost" href={`?m=${next}`} aria-label="পরের মাস">›</a>}
-  </form>
 
   <div class="kpis">
-    <div class="kpi"><span class="kpi__icon"><Icon name="coins" /></span><span class="kpi__label">{label} মাসে আদায়</span><strong class="kpi__value">{taka(r.totalMinor)}</strong><span class="kpi__hint">{bnDigits(r.payments.filter((p) => !p.voidedAt).length)}টি পেমেন্ট</span></div>
-    <a class="kpi kpi--warn" href={`/admin/offline/expenses?m=${month}`}><span class="kpi__icon"><Icon name="wallet" /></span><span class="kpi__label">খরচ</span><strong class="kpi__value">{taka(spent.totalMinor)}</strong><span class="kpi__hint">{bnDigits(spent.expenses.filter((e) => !e.voidedAt && e.status === 'approved').length)}টি খরচ</span></a>
-    <div class={`kpi ${net < 0 ? 'kpi--bad' : 'kpi--info'}`}><span class="kpi__icon"><Icon name="chart" /></span><span class="kpi__label">{net < 0 ? 'ঘাটতি' : 'লাভ'}</span><strong class="kpi__value">{taka(Math.abs(net))}</strong><span class="kpi__hint">আদায় থেকে খরচ বাদে</span></div>
+    <div class="kpi"><span class="kpi__icon"><Icon name="coins" /></span><span class="kpi__label">এই সময়ে আদায়</span><strong class="kpi__value">{taka(r.totalMinor)}</strong><span class="kpi__hint">{bnDigits(r.payments.filter((p) => !p.voidedAt).length)}টি পেমেন্ট</span>{rBefore && <Delta change={compareValues(r.totalMinor, rBefore.totalMinor)} previous={taka(rBefore.totalMinor)} />}</div>
+    <a class="kpi kpi--warn" href={`/admin/offline/expenses?m=${from.slice(0, 7)}`}><span class="kpi__icon"><Icon name="wallet" /></span><span class="kpi__label">খরচ</span><strong class="kpi__value">{taka(spent.totalMinor)}</strong><span class="kpi__hint">{bnDigits(spent.expenses.filter((e) => !e.voidedAt && e.status === 'approved').length)}টি খরচ</span>{spentBefore && <Delta change={compareValues(spent.totalMinor, spentBefore.totalMinor, { lowerIsBetter: true })} previous={taka(spentBefore.totalMinor)} />}</a>
+    <div class={`kpi ${net < 0 ? 'kpi--bad' : 'kpi--info'}`}><span class="kpi__icon"><Icon name="chart" /></span><span class="kpi__label">{net < 0 ? 'ঘাটতি' : 'লাভ'}</span><strong class="kpi__value">{taka(Math.abs(net))}</strong><span class="kpi__hint">আদায় থেকে খরচ বাদে</span>{netBefore !== null && <Delta change={compareValues(net, netBefore)} previous={`${netBefore < 0 ? '−' : ''}${taka(Math.abs(netBefore))}`} />}</div>
   </div>
 
   <section class="card chart-card">
-    <div class="card__head"><h2>শেষ ১২ মাস</h2></div>
+    <div class="card__head"><h2>শেষ ১২ মাস</h2><small class="muted">সময় বাছাইয়ের সাথে বদলায় না</small></div>
     <BarChart
       caption="শেষ বারো মাসের ফি আদায় ও খরচ"
       series={[{ label: 'আদায়', color: 'var(--chart-income)' }, { label: 'খরচ', color: 'var(--chart-expense)' }]}
@@ -77,7 +77,7 @@ const next = addMonths(`${month}-01`, 1).slice(0, 7);
       )}
     </section>
     <section class="card">
-      <div class="card__head"><h2>খাত অনুযায়ী খরচ</h2><a href={`/admin/offline/expenses?m=${month}`}>সব খরচ</a></div>
+      <div class="card__head"><h2>খাত অনুযায়ী খরচ</h2><a href={`/admin/offline/expenses?m=${from.slice(0, 7)}`}>সব খরচ</a></div>
       {spent.byCategory.length === 0 ? <p class="muted">এই মাসে খরচ লেখা হয়নি।</p> : (
         <ul class="list">{spent.byCategory.map((g) => <li><span>{g.label}</span><strong class="num">{taka(g.totalMinor)}</strong></li>)}</ul>
       )}
@@ -86,7 +86,7 @@ const next = addMonths(`${month}-01`, 1).slice(0, 7);
 
   <h2>এই মাসের সব পেমেন্ট</h2>
   <p class="muted">
-    <a href={`/admin/offline/export/payments.csv?m=${month}`}>এই মাসের পেমেন্ট Excel ফাইলে নামান</a> ·
+    <a href={`/admin/offline/export/payments.csv?m=${from.slice(0, 7)}`}>এই মাসের পেমেন্ট Excel ফাইলে নামান</a> ·
     <a href="/admin/offline/export/payments.csv">সব মাসের পেমেন্ট</a> ·
     <a href="/admin/offline/export/students.csv">সব ছাত্র ও বাকি টাকা</a>
   </p>

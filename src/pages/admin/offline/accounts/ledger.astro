@@ -4,6 +4,8 @@ import Admin from '../../../../layouts/Admin.astro';
 import Icon from '../../../../components/Icon.astro';
 import AccountsNav from '../../../../components/admin/AccountsNav.astro';
 import { ledgerView } from '../../../../server/accounts-ledger';
+import DateRange from '../../../../components/admin/DateRange.astro';
+import { parsePeriod } from '../../../../lib/period';
 import { dayBn, todayDhaka } from '../../../../lib/offline';
 import { bnDigits, taka } from '../../../../lib/format';
 
@@ -11,6 +13,7 @@ import { bnDigits, taka } from '../../../../lib/format';
 // date range with a running balance, printable and downloadable for audit.
 const today = todayDhaka();
 const v = await ledgerView(env.DB, Astro.url.searchParams, today);
+const period = parsePeriod(Astro.url.searchParams, today, { fallback: 'this_month' });
 const qs = new URLSearchParams({ from: v.from, to: v.to, account: v.filter.account, fund: v.filter.fund, project: v.filter.project }).toString();
 const signed = (m: number) => `${m < 0 ? '−' : ''}${taka(Math.abs(m))}`;
 const SOURCE_BN = { fee: 'ফি', income: 'আয়', expense: 'খরচ', transfer: 'স্থানান্তর' } as const;
@@ -24,6 +27,7 @@ const SOURCE_BN = { fee: 'ফি', income: 'আয়', expense: 'খরচ', tr
       <p>{dayBn(v.from)} থেকে {dayBn(v.to)}। প্রতিটি জমা ও খরচ তারিখ অনুযায়ী, পাশে চলতি ব্যালেন্স। ভাউচার বা রসিদ নম্বরে চাপ দিলে মূল কাগজ খোলে।</p>
     </div>
     <div class="actions" data-noprint>
+      <DateRange period={period} today={today} compare={false} />
       <a class="button button--ghost" href={`/admin/offline/accounts/ledger.csv?${qs}`}><Icon name="download" /> Excel</a>
       <button type="button" class="button button--ghost" data-print><Icon name="printer" /> PDF বা প্রিন্ট</button>
     </div>
@@ -31,8 +35,8 @@ const SOURCE_BN = { fee: 'ফি', income: 'আয়', expense: 'খরচ', tr
   <AccountsNav />
 
   <form class="card filters" method="get" data-noprint>
-    <label class="field"><span>থেকে</span><input type="date" name="from" value={v.from} max={today} /></label>
-    <label class="field"><span>পর্যন্ত</span><input type="date" name="to" value={v.to} max={today} /></label>
+    <input type="hidden" name="from" value={v.from} />
+    <input type="hidden" name="to" value={v.to} />
     <label class="field"><span>হিসাব (ক্যাশবুক)</span><select name="account"><option value="">সব হিসাব</option>{v.accounts.map((a) => <option value={a.id} selected={v.filter.account === a.id}>{a.name}</option>)}</select></label>
     <label class="field"><span>তহবিল</span><select name="fund"><option value="">সব তহবিল</option>{v.funds.map((f) => <option value={f.id} selected={v.filter.fund === f.id}>{f.name}</option>)}</select></label>
     <label class="field"><span>প্রকল্প</span><select name="project"><option value="">সব প্রকল্প</option><option value="none" selected={v.filter.project === 'none'}>কোনো প্রকল্পে নয়</option>{v.projects.map((p) => <option value={p.id} selected={v.filter.project === p.id}>{p.name}</option>)}</select></label>

@@ -4,22 +4,39 @@ import Admin from '../../layouts/Admin.astro';
 import Icon from '../../components/Icon.astro';
 import BarChart from '../../components/admin/BarChart.astro';
 import FundProgress from '../../components/donate/FundProgress.astro';
-import { bySource, donationSummary, listDonations, listFunds, monthlyTotals } from '../../server/donations';
+import { donationSummary, listDonations, listFunds, monthlyTotals } from '../../server/donations';
+import { donationFigures, donationsByFund, donationsBySource } from '../../server/trends';
+import DateRange from '../../components/admin/DateRange.astro';
+import Delta from '../../components/admin/Delta.astro';
+import { compareValues, parseGranularity, parsePeriod, periodQuery, trend } from '../../lib/period';
 import { recentActivity } from '../../server/admin';
 import { bnDigits, dateBn, taka } from '../../lib/format';
-import { addMonths, monthBn, todayDhaka } from '../../lib/offline';
+import { dayBn, monthBn, todayDhaka } from '../../lib/offline';
 
 const today = todayDhaka();
-const since90 = `${addMonths(today, -3)}T00:00:00.000Z`;
-const [summary, funds, months, review, recent, sources, activity] = await Promise.all([
+const period = parsePeriod(Astro.url.searchParams, today);
+const g = parseGranularity(Astro.url.searchParams.get('g'));
+const range = periodQuery(period);
+const [summary, now, before, bySourceRows, byFundRows, funds, months, review, recent, activity] = await Promise.all([
   donationSummary(env.DB, today),
+  donationFigures(env.DB, period.from, period.to),
+  period.compare ? donationFigures(env.DB, period.prev.from, period.prev.to) : Promise.resolve(null),
+  donationsBySource(env.DB, period.from, period.to),
+  donationsByFund(env.DB, period.from, period.to),
   listFunds(env.DB, { all: true }),
   monthlyTotals(env.DB, null, 12, today),
   listDonations(env.DB, { status: 'review' }, 20),
   listDonations(env.DB, { status: 'counted' }, 10),
-  bySource(env.DB, since90),
   recentActivity(env.DB, 8),
 ]);
+const sources = bySourceRows;
+const t = trend(period, now.byDay, g);
+const STEP_BN = { day: 'দিন', week: 'সপ্তাহ', month: 'মাস' } as const;
+const stepTabs = (['day', 'week', 'month'] as const).map((k) => {
+  const q = new URLSearchParams(Astro.url.searchParams);
+  q.set('g', k);
+  return { k, href: `?${q}` };
+});
 const SOURCE_BN: Record<string, string> = { direct: 'সরাসরি সাইটে', office: 'অফিসে পাওয়া', facebook: 'Facebook' };
 ---
 
@@ -31,16 +48,32 @@ const SOURCE_BN: Record<string, string> = { direct: 'সরাসরি সা�
       <p>শুধু নিশ্চিত হওয়া দান হিসাবে ধরা হয়: অনলাইনে SSLCommerz যাচাই করলে, অথবা অফিসে রেকর্ড করলে।</p>
     </div>
     <div class="actions">
+      <DateRange period={period} today={today} />
       <a class="button" href="/admin/donations/record"><Icon name="plus" /> অফিসে পাওয়া দান</a>
     </div>
   </header>
 
+  <p class="muted scope"><small>{dayBn(period.from)} থেকে {dayBn(period.to)} এই সময়ের হিসাব{period.compare && ` · আগের সময়: ${dayBn(period.prev.from)} থেকে ${dayBn(period.prev.to)}`}। "এখনকার অবস্থা" লেখা কার্ডগুলো সময় বাছাইয়ের সাথে বদলায় না।</small></p>
   <div class="kpis">
-    <div class="kpi"><span class="kpi__icon"><Icon name="coins" /></span><span class="kpi__label">মোট সংগ্রহ</span><strong class="kpi__value">{taka(summary.totalMinor)}</strong><span class="kpi__hint">{bnDigits(summary.gifts)}টি দান</span></div>
-    <div class="kpi"><span class="kpi__icon"><Icon name="calendar" /></span><span class="kpi__label">এই মাসে</span><strong class="kpi__value">{taka(summary.monthMinor)}</strong><span class="kpi__hint">আজ {taka(summary.todayMinor)}</span></div>
-    <a class="kpi" href="/admin/donors"><span class="kpi__icon"><Icon name="users" /></span><span class="kpi__label">দাতা</span><strong class="kpi__value">{bnDigits(summary.donors)}</strong><span class="kpi__hint">ফোন নম্বর অনুযায়ী আলাদা</span></a>
-    <a class:list={['kpi', summary.reviews > 0 && 'kpi--warn']} href="/admin/donations?status=review"><span class="kpi__icon"><Icon name="alert" /></span><span class="kpi__label">যাচাই বাকি</span><strong class="kpi__value">{bnDigits(summary.reviews)}</strong><span class="kpi__hint">টাকা এসেছে কিন্তু মেলেনি</span></a>
+    <a class="kpi" href={`/admin/donations?${range}`}><span class="kpi__icon"><Icon name="coins" /></span><span class="kpi__label">এই সময়ে সংগ্রহ</span><strong class="kpi__value">{taka(now.totalMinor)}</strong><span class="kpi__hint">{bnDigits(now.gifts)}টি দান</span>{before && <Delta change={compareValues(now.totalMinor, before.totalMinor)} previous={taka(before.totalMinor)} />}</a>
+    <a class="kpi" href={`/admin/donations?${range}`}><span class="kpi__icon"><Icon name="heart" /></span><span class="kpi__label">দানের সংখ্যা</span><strong class="kpi__value">{bnDigits(now.gifts)}</strong><span class="kpi__hint">গড় {taka(now.avgMinor)}</span>{before && <Delta change={compareValues(now.gifts, before.gifts)} previous={bnDigits(before.gifts)} />}</a>
+    <a class="kpi" href="/admin/donors"><span class="kpi__icon"><Icon name="users" /></span><span class="kpi__label">দাতা (এই সময়ে)</span><strong class="kpi__value">{bnDigits(now.donors)}</strong><span class="kpi__hint">নতুন দাতা {bnDigits(now.newDonors)}</span>{before && <Delta change={compareValues(now.donors, before.donors)} previous={bnDigits(before.donors)} />}</a>
+    <div class="kpi"><span class="kpi__icon"><Icon name="calendar" /></span><span class="kpi__label">এখনকার অবস্থা: সব সময়ের মোট</span><strong class="kpi__value">{taka(summary.totalMinor)}</strong><span class="kpi__hint">{bnDigits(summary.gifts)}টি দান · আজ {taka(summary.todayMinor)}</span></div>
+    <a class:list={['kpi', summary.reviews > 0 && 'kpi--warn']} href="/admin/donations?status=review"><span class="kpi__icon"><Icon name="alert" /></span><span class="kpi__label">এখনকার অবস্থা: যাচাই বাকি</span><strong class="kpi__value">{bnDigits(summary.reviews)}</strong><span class="kpi__hint">টাকা এসেছে কিন্তু মেলেনি</span></a>
   </div>
+
+  <section class="card block">
+    <div class="card__head">
+      <h2>এই সময়ের সংগ্রহ ({STEP_BN[t.granularity]} অনুযায়ী)</h2>
+      <nav class="tabs" aria-label="কত ঘনঘন দেখাবে">{stepTabs.map((x) => <a href={x.href} aria-current={t.granularity === x.k ? 'page' : undefined}>{STEP_BN[x.k]}</a>)}</nav>
+    </div>
+    <BarChart
+      caption="বাছাই করা সময়ের দান"
+      labelHead={STEP_BN[t.granularity]}
+      series={t.previous ? [{ label: 'এই সময়', color: 'var(--chart-income)' }, { label: 'আগের সময়', color: 'var(--gold-300)' }] : [{ label: 'দান', color: 'var(--chart-income)' }]}
+      rows={t.labels.map((label, i) => ({ label, values: t.previous ? [t.current[i]!, t.previous[i]!] : [t.current[i]!] }))}
+    />
+  </section>
 
   {
     review.rows.length > 0 && (
@@ -57,14 +90,14 @@ const SOURCE_BN: Record<string, string> = { direct: 'সরাসরি সা�
 
   <div class="cols cols--wide">
     <section class="card">
-      <div class="card__head"><h2>মাসভিত্তিক সংগ্রহ (১২ মাস)</h2></div>
+      <div class="card__head"><h2>মাসভিত্তিক সংগ্রহ (শেষ ১২ মাস)</h2><small class="muted">সময় বাছাইয়ের সাথে বদলায় না</small></div>
       <BarChart caption="প্রতি মাসে মোট দান" series={[{ label: 'দান', color: 'var(--chart-income)' }]} rows={months.map((m) => ({ label: monthBn(m.month), values: [m.minor] }))} />
     </section>
     <section class="card">
-      <div class="card__head"><h2>কোথা থেকে এসেছে (৩ মাস)</h2></div>
+      <div class="card__head"><h2>কোথা থেকে এসেছে (এই সময়ে)</h2></div>
       {
         sources.length === 0 ? (
-          <p class="muted">এখনো কিছু নেই। অ্যাডের লিংকে utm_source ও utm_campaign দিলে এখানে আলাদা দেখাবে।</p>
+          <p class="muted">এই সময়ে কোনো দান নেই। অ্যাডের লিংকে utm_source ও utm_campaign দিলে এখানে আলাদা দেখাবে।</p>
         ) : (
           <table>
             <thead><tr><th>উৎস</th><th class="num">দান</th><th class="num">টাকা</th></tr></thead>
@@ -80,13 +113,14 @@ const SOURCE_BN: Record<string, string> = { direct: 'সরাসরি সা�
   </div>
 
   <section class="card">
-    <div class="card__head"><h2>তহবিল অনুযায়ী</h2><a href="/admin/funds">তহবিল সম্পাদনা</a></div>
+    <div class="card__head"><h2>তহবিল অনুযায়ী (এখনকার অবস্থা: লক্ষ্যের তুলনায় এ পর্যন্ত)</h2><a href="/admin/funds">তহবিল সম্পাদনা</a></div>
     <div class="funds">
       {
         funds.map((f) => (
-          <a class="fund" href={`/admin/donations?fund=${f.id}`}>
+          <a class="fund" href={`/admin/donations?fund=${f.id}&${range}`}>
             <strong>{f.title}{f.status === 'hidden' && <span class="pill pill--hidden">লুকানো</span>}</strong>
             <FundProgress raisedMinor={f.raisedMinor} goalMinor={f.goalMinor} donors={f.donors} gifts={f.gifts} memberGoal={f.memberGoal} size="sm" />
+            <small class="muted">এই সময়ে: {taka(byFundRows.find((x) => x.id === f.id)?.minor ?? 0)}</small>
           </a>
         ))
       }
@@ -117,6 +151,12 @@ const SOURCE_BN: Record<string, string> = { direct: 'সরাসরি সা�
 </Admin>
 
 <style>
+  .scope {
+    margin: 0 0 var(--space-3);
+  }
+  .block {
+    margin-bottom: var(--space-5);
+  }
   .warn {
     border-color: var(--warn-700);
     margin-bottom: var(--space-5);

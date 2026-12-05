@@ -3,16 +3,20 @@ import { env } from 'cloudflare:workers';
 import Admin from '../../../layouts/Admin.astro';
 import Icon from '../../../components/Icon.astro';
 import { consolidatedReport } from '../../../server/acc-controls';
-import { statementRange } from '../../../server/accounts-ledger';
+import DateRange from '../../../components/admin/DateRange.astro';
+import Delta from '../../../components/admin/Delta.astro';
+import { compareValues, parsePeriod, periodQuery } from '../../../lib/period';
 import { dayBn, todayDhaka } from '../../../lib/offline';
 import { bnDigits, taka } from '../../../lib/format';
 
 // Donations, fees, other income and all spending on one page. Read only.
 const p = Astro.url.searchParams;
-const { from, to, preset } = statementRange(p, todayDhaka());
-const r = await consolidatedReport(env.DB, from, to);
+const today = todayDhaka();
+const period = parsePeriod(p, today, { fallback: 'this_year' });
+const { from, to } = period;
+const [r, before] = await Promise.all([consolidatedReport(env.DB, from, to), period.compare ? consolidatedReport(env.DB, period.prev.from, period.prev.to) : Promise.resolve(null)]);
+const range = periodQuery(period);
 const signed = (m: number) => `${m < 0 ? '−' : ''}${taka(Math.abs(m))}`;
-const PRESETS = [['month', 'এই মাস'], ['last', 'গত মাস'], ['year', 'এই বছর'], ['lastyear', 'গত বছর']] as const;
 ---
 
 <Admin title="সমন্বিত রিপোর্ট">
@@ -23,23 +27,18 @@ const PRESETS = [['month', 'এই মাস'], ['last', 'গত মাস'], ['
       <p>দান, ছাত্রদের ফি, অন্যান্য আয় আর সব খরচ এক পাতায়। দান থেকে হিসাব খাতায় আনা টাকা দুইবার গোনা হয় না।</p>
     </div>
     <div class="actions" data-noprint>
-      <a class="button button--ghost" href={`/admin/finance/consolidated.csv?from=${from}&to=${to}`}><Icon name="download" /> Excel</a>
+      <DateRange period={period} today={today} />
+      <a class="button button--ghost" href={`/admin/finance/consolidated.csv?${range}`}><Icon name="download" /> Excel</a>
       <button type="button" class="button button--ghost" data-print><Icon name="printer" /> PDF বা প্রিন্ট</button>
     </div>
   </header>
 
-  <form class="card range" method="get" data-noprint>
-    <nav class="tabs" aria-label="সময়">{PRESETS.map(([k, label]) => <a href={`?p=${k}`} aria-current={preset === k ? 'page' : undefined}>{label}</a>)}</nav>
-    <label class="field"><span>থেকে</span><input type="date" name="from" value={from} /></label>
-    <label class="field"><span>পর্যন্ত</span><input type="date" name="to" value={to} /></label>
-    <button class="button">দেখুন</button>
-  </form>
-  <p class="muted"><small>{dayBn(from)} থেকে {dayBn(to)}</small></p>
+  <p class="muted"><small>{dayBn(from)} থেকে {dayBn(to)}{period.compare && ` · আগের সময়: ${dayBn(period.prev.from)} থেকে ${dayBn(period.prev.to)}`}</small></p>
 
   <div class="kpis">
-    <div class="kpi"><span class="kpi__label">মোট আয়</span><strong class="kpi__value">{taka(r.incomeMinor)}</strong><span class="kpi__hint">দান {taka(r.donationsMinor)} · ফি {taka(r.feesMinor)} · অন্যান্য {taka(r.otherMinor)}</span></div>
-    <div class="kpi kpi--warn"><span class="kpi__label">মোট খরচ</span><strong class="kpi__value">{taka(r.expenseMinor)}</strong></div>
-    <div class={`kpi ${r.netMinor < 0 ? 'kpi--bad' : 'kpi--info'}`}><span class="kpi__label">{r.netMinor < 0 ? 'ঘাটতি' : 'উদ্বৃত্ত'}</span><strong class="kpi__value">{taka(Math.abs(r.netMinor))}</strong></div>
+    <div class="kpi"><span class="kpi__label">মোট আয়</span><strong class="kpi__value">{taka(r.incomeMinor)}</strong><span class="kpi__hint">দান {taka(r.donationsMinor)} · ফি {taka(r.feesMinor)} · অন্যান্য {taka(r.otherMinor)}</span>{before && <Delta change={compareValues(r.incomeMinor, before.incomeMinor)} previous={taka(before.incomeMinor)} />}</div>
+    <div class="kpi kpi--warn"><span class="kpi__label">মোট খরচ</span><strong class="kpi__value">{taka(r.expenseMinor)}</strong>{before && <Delta change={compareValues(r.expenseMinor, before.expenseMinor, { lowerIsBetter: true })} previous={taka(before.expenseMinor)} />}</div>
+    <div class={`kpi ${r.netMinor < 0 ? 'kpi--bad' : 'kpi--info'}`}><span class="kpi__label">{r.netMinor < 0 ? 'ঘাটতি' : 'উদ্বৃত্ত'}</span><strong class="kpi__value">{taka(Math.abs(r.netMinor))}</strong>{before && <Delta change={compareValues(r.netMinor, before.netMinor)} previous={signed(before.netMinor)} />}</div>
   </div>
   {r.movedMinor > 0 && <p class="note">দান থেকে হিসাব খাতায় আনা হয়েছে {taka(r.movedMinor)}। এটি দানের মধ্যেই ধরা আছে, আলাদা আয় হিসেবে যোগ হয়নি।</p>}
 
