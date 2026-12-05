@@ -137,7 +137,7 @@ check('mobile panel fits the screen', m.left >= 0 && m.right <= m.vw + 1 && m.sc
 await p.close();
 
 // 12. every integrated page renders a picker and no script errors
-for (const path of ['/admin/dashboard', '/admin/finance', '/admin/finance/consolidated', '/admin/donations', '/admin/audit', '/admin/offline/reports', '/admin/offline/accounts/statement', '/admin/offline/accounts/ledger']) {
+for (const path of ['/admin/dashboard', '/admin/finance', '/admin/finance/consolidated', '/admin/donations', '/admin/audit', '/admin/offline/reports', '/admin/offline/accounts/statement', '/admin/offline/accounts/ledger', '/admin/offline/overview', '/admin/offline/expenses', '/admin/offline/accounts/entries']) {
   const q = await open(`${path}?from=2026-11-01&to=2026-11-30&compare=1`);
   check(`${path} has the picker`, (await q.$('[data-range] summary')) !== null);
   await q.close();

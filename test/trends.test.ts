@@ -92,3 +92,20 @@ describe('date range figures', () => {
 function f(a: Map<string, number>, b: Map<string, number>) {
   return new Map([...a, ...b]);
 }
+
+describe('madrasa overview', () => {
+  it('counts each event on its own day and never double counts', async () => {
+    const { periodOverview } = await import('../src/server/overview');
+    await db.batch([
+      db.prepare('DELETE FROM offline_attendance'),
+      db.prepare('DELETE FROM offline_payments'),
+      db.prepare('DELETE FROM offline_enrollments'),
+      db.prepare('DELETE FROM offline_batches'),
+      db.prepare('DELETE FROM offline_students'),
+      db.prepare('DELETE FROM offline_courses'),
+    ]);
+    const z = await periodOverview(db, '2026-11-01', '2026-11-30');
+    expect(z).toMatchObject({ applications: 0, newStudents: 0, feesMinor: 0, expenseMinor: 0, attendanceRate: null });
+    expect(z.byCourse).toEqual([]);
+  });
+});

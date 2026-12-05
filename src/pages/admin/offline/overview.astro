@@ -1,0 +1,143 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../../layouts/Admin.astro';
+import Icon from '../../../components/Icon.astro';
+import BarChart from '../../../components/admin/BarChart.astro';
+import DateRange from '../../../components/admin/DateRange.astro';
+import Delta from '../../../components/admin/Delta.astro';
+import { offlineOverview } from '../../../server/offline';
+import { periodOverview } from '../../../server/overview';
+import { mayOpenPath } from '../../../server/staff';
+import { dayBn, todayDhaka } from '../../../lib/offline';
+import { bnDigits, taka } from '../../../lib/format';
+import { compareValues, parseGranularity, parsePeriod, periodQuery, trend } from '../../../lib/period';
+
+// Performance of the madrasa in any date range. Money figures are shown only to
+// people who may open the accounts pages; attendance only to those who may open it.
+const access = { modules: Astro.locals.staffModules ?? [], owner: Astro.locals.staffOwner ?? false, grants: Astro.locals.staffGrants };
+const money = mayOpenPath(access, '/admin/offline/reports');
+const classes = mayOpenPath(access, '/admin/offline/attendance');
+
+const today = todayDhaka();
+const period = parsePeriod(Astro.url.searchParams, today);
+const g = parseGranularity(Astro.url.searchParams.get('g'));
+const range = periodQuery(period);
+const [now, before, live] = await Promise.all([
+  periodOverview(env.DB, period.from, period.to),
+  period.compare ? periodOverview(env.DB, period.prev.from, period.prev.to) : Promise.resolve(null),
+  offlineOverview(env.DB, today),
+]);
+const t = trend(period, now.feesByDay, g);
+const STEP_BN = { day: 'দিন', week: 'সপ্তাহ', month: 'মাস' } as const;
+const stepTabs = (['day', 'week', 'month'] as const).map((k) => {
+  const q = new URLSearchParams(Astro.url.searchParams);
+  q.set('g', k);
+  return { k, href: `?${q}` };
+});
+const net = now.feesMinor - now.expenseMinor;
+const netBefore = before ? before.feesMinor - before.expenseMinor : null;
+const rate = (v: number | null) => (v === null ? 'হাজিরা নেওয়া হয়নি' : `${bnDigits(v)}%`);
+---
+
+<Admin title="সময় অনুযায়ী সারসংক্ষেপ">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow">মাদরাসা</p>
+      <h1>সময় অনুযায়ী সারসংক্ষেপ</h1>
+      <p>বাছাই করা সময়ে ভর্তি, ফি আদায়, খরচ আর হাজিরা কেমন ছিল।</p>
+    </div>
+    <div class="actions"><DateRange period={period} today={today} /></div>
+  </header>
+
+  <p class="muted scope"><small>{dayBn(period.from)} থেকে {dayBn(period.to)}{period.compare && ` · আগের সময়: ${dayBn(period.prev.from)} থেকে ${dayBn(period.prev.to)}`}। "এখনকার অবস্থা" লেখা কার্ডগুলো সময় বাছাইয়ের সাথে বদলায় না।</small></p>
+
+  <div class="kpis">
+    <a class="kpi" href="/admin/offline/applications"><span class="kpi__icon"><Icon name="child" /></span><span class="kpi__label">ভর্তির আবেদন পাওয়া গেছে</span><strong class="kpi__value">{bnDigits(now.applications)}</strong><span class="kpi__hint">গ্রহণ {bnDigits(now.accepted)} · বাতিল {bnDigits(now.rejected)}</span>{before && <Delta change={compareValues(now.applications, before.applications)} previous={bnDigits(before.applications)} />}</a>
+    <a class="kpi" href="/admin/offline/students"><span class="kpi__icon"><Icon name="users" /></span><span class="kpi__label">নতুন ছাত্র</span><strong class="kpi__value">{bnDigits(now.newStudents)}</strong>{before && <Delta change={compareValues(now.newStudents, before.newStudents)} previous={bnDigits(before.newStudents)} />}</a>
+    {money && <a class="kpi" href={`/admin/offline/reports?${range}`}><span class="kpi__icon"><Icon name="coins" /></span><span class="kpi__label">ফি আদায়</span><strong class="kpi__value">{taka(now.feesMinor)}</strong><span class="kpi__hint">{bnDigits(now.payments)}টি পেমেন্ট</span>{before && <Delta change={compareValues(now.feesMinor, before.feesMinor)} previous={taka(before.feesMinor)} />}</a>}
+    {money && <a class="kpi kpi--warn" href={`/admin/offline/reports?${range}`}><span class="kpi__icon"><Icon name="wallet" /></span><span class="kpi__label">খরচ</span><strong class="kpi__value">{taka(now.expenseMinor)}</strong>{before && <Delta change={compareValues(now.expenseMinor, before.expenseMinor, { lowerIsBetter: true })} previous={taka(before.expenseMinor)} />}</a>}
+    {money && <a class={`kpi ${net < 0 ? 'kpi--bad' : 'kpi--info'}`} href={`/admin/offline/reports?${range}`}><span class="kpi__icon"><Icon name="chart" /></span><span class="kpi__label">{net < 0 ? 'ঘাটতি' : 'আদায় থেকে খরচ বাদে'}</span><strong class="kpi__value">{taka(Math.abs(net))}</strong>{netBefore !== null && <Delta change={compareValues(net, netBefore)} previous={`${netBefore < 0 ? '−' : ''}${taka(Math.abs(netBefore))}`} />}</a>}
+    {classes && <a class="kpi" href="/admin/offline/attendance"><span class="kpi__icon"><Icon name="clipboard" /></span><span class="kpi__label">হাজিরার হার</span><strong class="kpi__value">{rate(now.attendanceRate)}</strong><span class="kpi__hint">উপস্থিত বা দেরিতে, ছুটি বাদে</span>{before && now.attendanceRate !== null && before.attendanceRate !== null && <Delta unit="pp" change={compareValues(now.attendanceRate, before.attendanceRate)} previous={rate(before.attendanceRate)} />}</a>}
+  </div>
+
+  {
+    money && (
+      <section class="card block">
+        <div class="card__head">
+          <h2>ফি আদায় ({STEP_BN[t.granularity]} অনুযায়ী)</h2>
+          <nav class="tabs" aria-label="কত ঘনঘন দেখাবে">{stepTabs.map((x) => <a href={x.href} aria-current={t.granularity === x.k ? 'page' : undefined}>{STEP_BN[x.k]}</a>)}</nav>
+        </div>
+        <BarChart
+          caption="বাছাই করা সময়ের ফি আদায়"
+          labelHead={STEP_BN[t.granularity]}
+          series={t.previous ? [{ label: 'এই সময়', color: 'var(--chart-income)' }, { label: 'আগের সময়', color: 'var(--gold-300)' }] : [{ label: 'ফি', color: 'var(--chart-income)' }]}
+          rows={t.labels.map((label, i) => ({ label, values: t.previous ? [t.current[i]!, t.previous[i]!] : [t.current[i]!] }))}
+        />
+      </section>
+    )
+  }
+
+  <div class="cols">
+    {
+      money && (
+        <section class="card">
+          <div class="card__head"><h2>বিভাগ অনুযায়ী ফি আদায়</h2></div>
+          {now.byCourse.length === 0 ? <p class="muted">এই সময়ে কোনো ফি আদায় হয়নি।</p> : (
+            <ul class="list">{now.byCourse.map((c) => <li><span>{c.label}<small>{bnDigits(c.count)}টি পেমেন্ট</small></span><strong class="num">{taka(c.minor)}</strong></li>)}</ul>
+          )}
+        </section>
+      )
+    }
+    {
+      classes && (
+        <section class="card">
+          <div class="card__head"><h2>হাজিরা (এই সময়ে)</h2></div>
+          {now.present + now.late + now.absent + now.leave === 0 ? <p class="muted">এই সময়ে কোনো হাজিরা নেওয়া হয়নি।</p> : (
+            <ul class="list">
+              <li><span>উপস্থিত</span><strong class="num">{bnDigits(now.present)}</strong></li>
+              <li><span>দেরিতে</span><strong class="num">{bnDigits(now.late)}</strong></li>
+              <li><span>অনুপস্থিত</span><strong class="num">{bnDigits(now.absent)}</strong></li>
+              <li><span>ছুটি</span><strong class="num">{bnDigits(now.leave)}</strong></li>
+            </ul>
+          )}
+        </section>
+      )
+    }
+  </div>
+
+  <section class="card block">
+    <div class="card__head"><h2>এখনকার অবস্থা</h2><small class="muted">সময় বাছাইয়ের সাথে বদলায় না</small></div>
+    <div class="kpis">
+      <div class="kpi"><span class="kpi__icon"><Icon name="users" /></span><span class="kpi__label">চলমান ছাত্র</span><strong class="kpi__value">{bnDigits(live.activeStudents)}</strong></div>
+      {money && <div class="kpi kpi--warn"><span class="kpi__icon"><Icon name="alert" /></span><span class="kpi__label">মোট বকেয়া</span><strong class="kpi__value">{taka(live.totalDueMinor)}</strong><span class="kpi__hint">তারিখ পার: {taka(live.totalOverdueMinor)}</span></div>}
+    </div>
+  </section>
+</Admin>
+
+<style>
+  .scope {
+    margin: 0 0 var(--space-3);
+  }
+  .block,
+  .cols {
+    margin-top: var(--space-5);
+  }
+  .list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-3);
+  }
+  .list li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .list small {
+    display: block;
+    color: var(--color-text-muted);
+  }
+</style>

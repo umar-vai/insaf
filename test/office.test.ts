@@ -21,6 +21,7 @@ import {
   OFFLINE_AUDIENCES,
   ONLINE_AUDIENCES,
 } from '../src/server/office';
+import { periodOverview } from '../src/server/overview';
 import { fillTemplate, studentCode, timeBn, waNumber } from '../src/lib/offline';
 
 const db = env.DB;
@@ -117,6 +118,25 @@ describe('batches and attendance', () => {
       ['Bilal', 0, 1, 0],
       ['Amina', 1, 0, 0],
     ]);
+  });
+});
+
+describe('overview for a date range', () => {
+  it('adds up fees, spending and attendance inside the range only, and agrees with the P&L', async () => {
+    const { batchId, e1, e2 } = await school();
+    await saveAttendance(db, ACTOR, batchId, today, { [e1]: 'present', [e2]: 'absent' }, today);
+    await recordPayment(db, ACTOR, e1, { amountTaka: 1000, paidOn: today, method: 'cash', reference: '', note: '', nonce: null }, today);
+    const o = await periodOverview(db, '2026-11-01', '2026-11-30');
+    expect(o.feesMinor).toBe(100_000);
+    expect(o.byCourse.reduce((a, c) => a + c.minor, 0)).toBe(o.feesMinor);
+    expect([...o.feesByDay.values()].reduce((a, b) => a + b, 0)).toBe(o.feesMinor);
+    expect(o).toMatchObject({ present: 1, absent: 1, late: 0, leave: 0, attendanceRate: 50 });
+    const none = await periodOverview(db, '2026-10-01', '2026-10-31');
+    expect(none).toMatchObject({ present: 0, absent: 0, attendanceRate: null });
+    const pnl = await profitAndLoss(db, '2026-11-01', '2026-11-30');
+    expect(o.feesMinor).toBe(pnl.offlineMinor);
+    expect(o.expenseMinor).toBe(pnl.expenseMinor);
+    expect(o.newStudents).toBeGreaterThanOrEqual(0);
   });
 });
 

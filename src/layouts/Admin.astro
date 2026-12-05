@@ -36,7 +36,7 @@ const ONLINE: Group[] = [
   { label: 'ওয়েবসাইট', items: [{ href: '/admin/blog', label: 'ওয়েবসাইটের নোটিশ', icon: 'text' }] },
 ];
 const OFFLINE: Group[] = [
-  { label: 'সারসংক্ষেপ', items: [{ href: '/admin/offline', label: 'ড্যাশবোর্ড', icon: 'grid' }] },
+  { label: 'সারসংক্ষেপ', items: [{ href: '/admin/offline', label: 'ড্যাশবোর্ড', icon: 'grid' }, { href: '/admin/offline/overview', label: 'সময় অনুযায়ী সারসংক্ষেপ', icon: 'chart' }] },
   {
     label: 'ছাত্র ও ফি',
     items: [
@@ -102,6 +102,7 @@ const TASK_HINTS: Record<string, string> = {
   '/admin/funds': 'জমি প্রজেক্ট অনুদানের লক্ষ্য ও তহবিল',
   '/admin/blog': 'ওয়েবসাইটের নোটিশ খবর ব্লগ পোস্ট',
   '/admin/offline': 'মাদরাসা দৈনিক সারাংশ, ছাত্র ফি ও আজকের ক্লাস',
+  '/admin/offline/overview': 'যেকোনো সময়ের ভর্তি, ফি, খরচ ও হাজিরা, আগের সময়ের সাথে তুলনা',
   '/admin/offline/students': 'নতুন ভর্তি, ছাত্র প্রোফাইল, অভিভাবকের ফোন, আইডি কার্ড, রেকর্ড খুঁজুন',
   '/admin/offline/collect': 'ছাত্রের ফি নিন, টাকা আদায়, মানি রসিদ তৈরি',
   '/admin/offline/applications': 'ভর্তির আবেদন ফরম অঙ্গীকারনামা স্বাক্ষর ছবি গ্রহণ প্রত্যাখ্যান নতুন ছাত্র',
