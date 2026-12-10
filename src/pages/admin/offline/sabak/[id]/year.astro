@@ -1,0 +1,30 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../../../../layouts/Admin.astro';
+import HifzYearReport from '../../../../../components/HifzYearReport.astro';
+import { hifzPlace } from '../../../../../server/sabak';
+import { hifzYearPage, saveHifzYearNote } from '../../../../../server/hifz-results';
+import { getSettings } from '../../../../../server/settings';
+import { todayDhaka } from '../../../../../lib/offline';
+
+// A hifz student's results and yearly report for the office (print with blank signature lines).
+const actor = Astro.locals.staff!;
+const id = Astro.params.id!;
+const here = `/admin/offline/sabak/${id}/year`;
+const place = await hifzPlace(env.DB, id);
+if (!place) return new Response('এই ছাত্র এখন হিফজের কোনো ক্লাসে নেই।', { status: 404 });
+const s = await getSettings(env.DB);
+const data = await hifzYearPage(env.DB, id, Astro.url.searchParams.get('year'), todayDhaka(), s);
+if (!data) return new Response('কোনো শিক্ষাবর্ষ পাওয়া যায়নি।', { status: 404 });
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const ok = form.get('action') === 'year' && (await saveHifzYearNote(env.DB, { email: actor, name: 'অফিস' }, id, data.year, String(form.get('assessment') ?? '')));
+  return Astro.redirect(`${here}?year=${encodeURIComponent(data.year.key)}&${ok ? 'saved=1' : 'error=1'}`, 303);
+}
+---
+
+<Admin title={`ফলাফল · ${place.name}`}>
+  {Astro.url.searchParams.has('saved') && <p class="note note--good" role="status">সংরক্ষণ হয়েছে।</p>}
+  {Astro.url.searchParams.has('error') && <p class="note note--bad" role="alert">সংরক্ষণ হয়নি।</p>}
+  <HifzYearReport place={place} {...data} limits={s} editable yearHref={(k) => `${here}?year=${encodeURIComponent(k)}`} bookHref={`/admin/offline/sabak/${id}`} />
+</Admin>

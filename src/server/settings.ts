@@ -44,6 +44,11 @@ export type Settings = {
   staffSelfAttendance: boolean;
   /** Office start time (HH:MM). Arriving after it counts as late; empty: never late. */
   staffStartTime: string;
+  /** Hifz result divisions (তাকদীর): the lowest percent of the total marks for each. Below maqbul is rasib (fail). */
+  hifzMumtaz: number;
+  hifzJayyidJiddan: number;
+  hifzJayyid: number;
+  hifzMaqbul: number;
 };
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -69,10 +74,14 @@ export const DEFAULTS: Settings = {
   libraryFinePerDayTaka: 0,
   staffSelfAttendance: false,
   staffStartTime: '',
+  hifzMumtaz: 80,
+  hifzJayyidJiddan: 65,
+  hifzJayyid: 50,
+  hifzMaqbul: 35,
 };
 
 /** Allowed range for each number. */
-const RANGE: Partial<Record<keyof Settings, [number, number]>> = { paidLeaveDays: [0, 31], expenseApprovalOver: [0, 100_000_000], expenseOwnerOver: [0, 100_000_000], lateFeeTaka: [0, 100_000], lateGraceDays: [0, 90], libraryLoanDays: [1, 365], libraryFinePerDayTaka: [0, 10_000] };
+const RANGE: Partial<Record<keyof Settings, [number, number]>> = { paidLeaveDays: [0, 31], expenseApprovalOver: [0, 100_000_000], expenseOwnerOver: [0, 100_000_000], lateFeeTaka: [0, 100_000], lateGraceDays: [0, 90], libraryLoanDays: [1, 365], libraryFinePerDayTaka: [0, 10_000], hifzMumtaz: [1, 100], hifzJayyidJiddan: [1, 100], hifzJayyid: [1, 100], hifzMaqbul: [0, 100] };
 const inRange = (k: keyof Settings, n: number) => Number.isInteger(n) && n >= (RANGE[k]?.[0] ?? 0) && n <= (RANGE[k]?.[1] ?? 0);
 const toNumber = (raw: unknown) => Number(String(raw ?? '').replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d))).replace(/[,\s]/g, ''));
 
@@ -109,6 +118,12 @@ export function parseSettingsForm(form: FormData): Settings {
   for (const k of ['onlineFees', 'teacherSeesPhones', 'teacherCanPostNotice', 'teacherCanShareMaterial', 'teacherTakesAttendance', 'teacherRatings', 'staffSelfAttendance'] as const) s[k] = form.get(k) === 'on';
   const start = String(form.get('staffStartTime') ?? '').trim();
   s.staffStartTime = HHMM.test(start) ? start : '';
+  // The hifz divisions must step down; otherwise keep the madrasa's defaults.
+  const hifz = (['hifzMumtaz', 'hifzJayyidJiddan', 'hifzJayyid', 'hifzMaqbul'] as const).map((k) => toNumber(form.get(k)));
+  const [m, jj, j, q] = hifz as [number, number, number, number];
+  if (hifz.every((n, i) => inRange((['hifzMumtaz', 'hifzJayyidJiddan', 'hifzJayyid', 'hifzMaqbul'] as const)[i]!, n)) && m > jj && jj > j && j > q) {
+    Object.assign(s, { hifzMumtaz: m, hifzJayyidJiddan: jj, hifzJayyid: j, hifzMaqbul: q });
+  }
   s.dueTemplate = String(form.get('dueTemplate') ?? '').replace(/\r\n/g, '\n').trim().slice(0, 1000) || DEFAULT_DUE_TEMPLATE;
   return s;
 }
