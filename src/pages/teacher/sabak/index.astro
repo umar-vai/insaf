@@ -1,0 +1,49 @@
+---
+import { env } from 'cloudflare:workers';
+import AccountShell from '../../../components/AccountShell.astro';
+import NotTeacher from '../../../components/NotTeacher.astro';
+import Icon from '../../../components/Icon.astro';
+import { teacherSession } from '../../../server/panels';
+import { hifzBatches } from '../../../server/sabak';
+import { todayDhaka } from '../../../lib/offline';
+import { bnDigits } from '../../../lib/format';
+
+// The teacher's hifz classes: open one to write today's sabak.
+Astro.response.headers.set('Cache-Control', 'no-store');
+const { me, teacher } = await teacherSession(env.DB, env, Astro.request.headers.get('Cookie'));
+if (!me) return Astro.redirect('/account?return=%2Fteacher%2Fsabak', 303);
+const today = todayDhaka();
+const batches = teacher ? await hifzBatches(env.DB, today, teacher.id) : [];
+---
+
+{
+  !teacher ? (
+    <NotTeacher me={me} />
+  ) : (
+    <AccountShell me={me} active="t-sabak" title="সবক আদায়" mode="teacher">
+      <div class="ui">
+        <header class="page-head">
+          <div>
+            <h1>হিফজের সবক আদায়</h1>
+            <p>প্রতিদিন প্রত্যেক ছাত্রের সবক, সাত সবক, আমুখতা আর দৈনিক তিলাওয়াত লিখুন। অভিভাবক পোর্টালে সাথে সাথে দেখতে পাবেন।</p>
+          </div>
+        </header>
+        {batches.length === 0 ? (
+          <p class="card muted">আপনার কোনো হিফজের ক্লাস নেই। অফিস আপনাকে হিফজ বিভাগের কোনো ক্লাসে শিক্ষক হিসেবে যোগ করলে এখানে দেখাবে।</p>
+        ) : (
+          <ul class="card list">
+            {batches.map((b) => (
+              <li>
+                <div>
+                  <strong>{b.name}</strong>
+                  <small>{b.courseTitle} · আজ {bnDigits(b.written)} / {bnDigits(b.students)} জনের সবক লেখা হয়েছে</small>
+                </div>
+                <a class="button" href={`/teacher/sabak/${b.id}`}><Icon name="book" /> আজকের সবক লিখুন</a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </AccountShell>
+  )
+}

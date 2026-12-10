@@ -15,6 +15,10 @@ on:
         description: Apply the approved additive audit closeout migration
         type: boolean
         default: false
+      migrate_sabak_0013:
+        description: Apply the approved additive hifz sabak book migration
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -162,6 +166,17 @@ jobs:
           npx wrangler d1 migrations list DB --env production --remote
           npx wrangler d1 migrations apply DB --env production --remote
           npx wrangler d1 migrations list DB --env production --remote
+      - name: Apply approved hifz sabak book D1 migration (0013)
+        if: contains(github.event.head_commit.message, '[approve-insaf-sabak-0013]') || inputs.migrate_sabak_0013 == true
+        env:
+          CLOUDFLARE_ENV: production
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          echo "Applying approved additive migration 0013 (three new hifz tables only) to production"
+          npx wrangler d1 time-travel info insaf --env production
+          npx wrangler d1 migrations list DB --env production --remote
+          npx wrangler d1 migrations apply DB --env production --remote
+          npx wrangler d1 migrations list DB --env production --remote
       - name: Deploy production worker (never migrate database)
         env:
           CLOUDFLARE_ENV: production
@@ -190,3 +205,4 @@ jobs:
 # Release seven departments, poster features, admission notice and scheduled notices (migrations 0007, 0008)
 # Release donor CRM and accounting controls (migration 0009)
 # Release date range picker and madrasa overview (no migration)
+# Release hifz sabak book, monthly report and hifz syllabus (migration 0013)

@@ -1,0 +1,330 @@
+---
+// One day's sabak sheet for a hifz class: a card per student with the lines
+// of the paper form (sabak, sat sabak, amukhta, daily tilawat) or absent,
+// sick, leave. The page handles the form; fields are "<enrollmentId>:<key>".
+import Icon from './Icon.astro';
+import { SABAK_FIELD_BN, SABAK_STATUS, SABAK_STATUS_BN, type SabakLesson, type SabakRow, type SabakSaveError } from '../server/sabak';
+import { DAY_BN, dayBn, studentCode, weekday } from '../lib/offline';
+import { bnDigits } from '../lib/format';
+
+interface Props {
+  rows: SabakRow[];
+  day: string;
+  batchName: string;
+  /** The form sent back when it could not be saved, to fill the boxes again. */
+  draft?: FormData | null;
+  bad?: SabakSaveError | null;
+  /** Where each student's monthly book opens. */
+  bookHref: (studentId: string) => string;
+  /** Extra hidden fields the page needs back (the office sends the class). */
+  hidden?: Record<string, string>;
+}
+const { rows, day, batchName, draft = null, bad = null, bookHref, hidden = {} } = Astro.props;
+const written = rows.filter((r) => r.lesson).length;
+
+const value = (r: SabakRow, key: string): string => {
+  if (draft) return String(draft.get(`${r.enrollmentId}:${key}`) ?? '');
+  const v = r.lesson?.[key as keyof SabakLesson];
+  return v === null || v === undefined ? '' : typeof v === 'number' ? bnDigits(v) : String(v);
+};
+const status = (r: SabakRow) => (draft ? String(draft.get(`${r.enrollmentId}:status`) ?? '') : (r.lesson?.status ?? ''));
+const pages = (from: number | null, to: number | null) => (from ? (to && to !== from ? `${bnDigits(from)} থেকে ${bnDigits(to)}` : bnDigits(from)) : '');
+const lastLine = (l: SabakLesson) =>
+  [
+    l.sabakPara && `সবক ${bnDigits(l.sabakPara)} পারা${l.sabakFrom ? `, পৃ. ${pages(l.sabakFrom, l.sabakTo)}` : ''}`,
+    l.satPara && `সাত সবক ${bnDigits(l.satPara)} পারা`,
+    l.amukhtaPara && `আমুখতা ${bnDigits(l.amukhtaPara)} পারা`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+type Box = { key: string; label: string; max: number };
+const GROUPS: { title: string; boxes: Box[] }[] = [
+  { title: 'সবক', boxes: [{ key: 'sabakPara', label: 'পারা', max: 30 }, { key: 'sabakFrom', label: 'পৃষ্ঠা থেকে', max: 40 }, { key: 'sabakTo', label: 'পর্যন্ত', max: 40 }] },
+  {
+    title: 'সাত সবক',
+    boxes: [
+      { key: 'satPara', label: 'পারা', max: 30 },
+      { key: 'satFrom', label: 'পৃষ্ঠা থেকে', max: 40 },
+      { key: 'satTo', label: 'পর্যন্ত', max: 40 },
+      { key: 'satAmount', label: 'পরিমাণ', max: 999 },
+      { key: 'satMistakes', label: 'ভুল', max: 999 },
+    ],
+  },
+  {
+    title: 'আমুখতা',
+    boxes: [
+      { key: 'amukhtaPara', label: 'পারা', max: 30 },
+      { key: 'amukhtaFrom', label: 'পৃষ্ঠা থেকে', max: 40 },
+      { key: 'amukhtaTo', label: 'পর্যন্ত', max: 40 },
+      { key: 'amukhtaAmount', label: 'পরিমাণ', max: 999 },
+      { key: 'amukhtaMistakes', label: 'ভুল', max: 999 },
+    ],
+  },
+  { title: 'দৈনিক তিলাওয়াত', boxes: [{ key: 'tilawatFrom', label: 'পারা থেকে', max: 30 }, { key: 'tilawatTo', label: 'পর্যন্ত', max: 30 }] },
+];
+---
+
+<form method="post" class="card sabak" data-sabak>
+  <input type="hidden" name="day" value={day} />
+  {Object.entries(hidden).map(([k, v]) => <input type="hidden" name={k} value={v} />)}
+  <div class="card__head">
+    <div>
+      <h2>{batchName} · {dayBn(day)}</h2>
+      <small class="muted">{DAY_BN[weekday(day)]} · {bnDigits(rows.length)} জন · {bnDigits(written)} জনের সবক লেখা হয়েছে</small>
+    </div>
+  </div>
+  {bad && (
+    <p class="note note--bad" role="alert">
+      কিছুই সংরক্ষণ হয়নি। {bad.studentName}: {SABAK_FIELD_BN[bad.field] ?? 'তথ্য'} ঠিক নেই। পারা ১ থেকে ৩০, পৃষ্ঠা ১ থেকে ৪০; "পর্যন্ত" শুরুর চেয়ে ছোট হবে না, আর পৃষ্ঠা লিখলে পারাও লিখুন।
+    </p>
+  )}
+  <p class="muted hint">পরিমাণ ফাঁকা রাখলে পৃষ্ঠা গুনে নিজে বসে যাবে। কেউ না এলে অনুপস্থিত, অসুস্থ বা ছুটি বেছে নিন। "ফাঁকা" রাখলে সেই দিনের লেখা মুছে যায়।</p>
+  <ul class="students">
+    {rows.map((r) => {
+      const st = status(r);
+      const isBad = bad?.studentName === r.name;
+      return (
+        <li class:list={['student', { 'student--bad': isBad }]} data-student data-status={st}>
+          <div class="student__head">
+            <span class="who">
+              {r.roll && <span class="roll">{bnDigits(r.roll)}</span>}
+              <span>
+                <strong>{r.name}</strong> <span class="id">{studentCode(r.studentNo)}</span>
+                {r.last && <small class="muted last">আগের দিন ({dayBn(r.last.day)}): {lastLine(r.last) || 'পড়েছে'}</small>}
+              </span>
+            </span>
+            <a class="book-link" href={bookHref(r.studentId)}><Icon name="book" size={16} /> খাতা</a>
+          </div>
+          <span class="seg" role="radiogroup" aria-label={`${r.name} এর অবস্থা`}>
+            {SABAK_STATUS.map((s) => (
+              <label class={`seg--${s}`}>
+                <input type="radio" name={`${r.enrollmentId}:status`} value={s} checked={st === s} />
+                <span>{SABAK_STATUS_BN[s]}</span>
+              </label>
+            ))}
+            <label class="seg--empty">
+              <input type="radio" name={`${r.enrollmentId}:status`} value="" checked={!st} />
+              <span>ফাঁকা</span>
+            </label>
+          </span>
+          <div class="groups">
+            {GROUPS.map((g) => (
+              <fieldset class="group">
+                <legend>{g.title}</legend>
+                {g.boxes.map((b) => (
+                  <label class="box">
+                    <span>{b.label}</span>
+                    <input name={`${r.enrollmentId}:${b.key}`} value={value(r, b.key)} inputmode="numeric" autocomplete="off" maxlength="3" aria-label={`${r.name}, ${g.title}, ${b.label}`} data-max={b.max} />
+                  </label>
+                ))}
+              </fieldset>
+            ))}
+          </div>
+          <label class="field note-field">
+            <span>মন্তব্য (ঐচ্ছিক)</span>
+            <input name={`${r.enrollmentId}:note`} value={value(r, 'note')} maxlength="300" />
+          </label>
+        </li>
+      );
+    })}
+  </ul>
+  <div class="foot">
+    <span class="muted" data-count></span>
+    <button class="button button--leaf"><Icon name="check" /> সবক সংরক্ষণ করুন</button>
+  </div>
+</form>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('[data-sabak]');
+  if (form) {
+    const count = form.querySelector<HTMLElement>('[data-count]')!;
+    const bn = (n: number) => String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]!);
+    const update = () => {
+      const all = form.querySelectorAll('[data-student]');
+      let done = 0;
+      all.forEach((li) => {
+        const st = li.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value ?? '';
+        (li as HTMLElement).dataset.status = st;
+        if (st) done++;
+      });
+      count.textContent = `${bn(done)} / ${bn(all.length)} জনের লেখা হয়েছে`;
+    };
+    // Typing a number means the student read: tick "পড়েছে" for the teacher.
+    form.addEventListener('input', (e) => {
+      const box = e.target as HTMLInputElement;
+      if (!box.dataset.max || !box.value.trim()) return;
+      const li = box.closest('[data-student]');
+      const checked = li?.querySelector<HTMLInputElement>('input[type="radio"]:checked');
+      if (!checked || checked.value === '') li?.querySelector<HTMLInputElement>('input[value="read"]')!.click();
+      update();
+    });
+    form.addEventListener('change', update);
+    update();
+  }
+</script>
+
+<style>
+  .hint {
+    margin: 0 0 var(--space-3);
+  }
+  .students {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .student {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-4) 0;
+    border-top: 1px solid var(--color-line);
+  }
+  .student--bad {
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-sm);
+    outline: 2px solid var(--bad-600);
+  }
+  .student__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .who {
+    display: flex;
+    align-items: start;
+    gap: var(--space-3);
+  }
+  .last {
+    display: block;
+  }
+  .roll {
+    display: grid;
+    place-items: center;
+    min-width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--mint-100);
+    font-weight: 700;
+    color: var(--green-700);
+  }
+  .book-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+  }
+  .seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-self: start;
+    padding: 3px;
+    gap: 2px;
+    border: 1px solid var(--color-line);
+    border-radius: 999px;
+    background: #f8faf6;
+  }
+  .seg label {
+    position: relative;
+    cursor: pointer;
+  }
+  .seg input {
+    position: absolute;
+    opacity: 0;
+    inset: 0;
+  }
+  .seg span {
+    display: block;
+    padding: 0.45em 0.9em;
+    border-radius: 999px;
+    font: 600 var(--text-sm) / 1.5 var(--font-display);
+    color: var(--color-text-muted);
+  }
+  .seg input:focus-visible + span {
+    outline: 2px solid var(--leaf-500);
+  }
+  .seg--read input:checked + span {
+    background: var(--green-700);
+    color: var(--white);
+  }
+  .seg--absent input:checked + span {
+    background: var(--bad-600);
+    color: var(--white);
+  }
+  .seg--sick input:checked + span {
+    background: var(--warn-100);
+    color: var(--warn-700);
+  }
+  .seg--leave input:checked + span {
+    background: var(--info-100);
+    color: var(--info-700);
+  }
+  .seg--empty input:checked + span {
+    background: var(--color-line);
+    color: var(--color-text);
+  }
+  .groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--space-3);
+  }
+  /* Absent, sick or leave: the lesson boxes are not used. */
+  [data-status='absent'] .groups,
+  [data-status='sick'] .groups,
+  [data-status='leave'] .groups {
+    display: none;
+  }
+  .group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    align-content: start;
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-2) var(--space-3) var(--space-3);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
+  }
+  .group legend {
+    padding: 0 var(--space-1);
+    font: 700 var(--text-sm) / 1.4 var(--font-display);
+    color: var(--green-700);
+  }
+  .box {
+    display: grid;
+    gap: 2px;
+    flex: 1 1 52px;
+    max-width: 84px;
+  }
+  .box span {
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+  .box input {
+    width: 100%;
+    height: 40px;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
+    font: inherit;
+    text-align: center;
+  }
+  .note-field {
+    max-width: 480px;
+  }
+  .foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+</style>

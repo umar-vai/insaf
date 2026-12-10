@@ -1,0 +1,261 @@
+---
+// One hifz student's sabak book for a month, laid out like the madrasa's
+// printed weekly form: a table per Saturday to Friday week, the totals added
+// up from the days, and the shabina paras. The teacher and the office can
+// write the weekly line (action "week"); guardians only read.
+import Icon from './Icon.astro';
+import { SABAK_STATUS_BN, type HifzPlace, type SabakLesson, type SabakMonthReport, type SabakWeek } from '../server/sabak';
+import { DAY_BN, dayBn, monthBn, studentCode, weekday } from '../lib/offline';
+import { bnDigits, dateBn } from '../lib/format';
+
+interface Props {
+  place: HifzPlace;
+  month: string;
+  weeks: SabakWeek[];
+  report: SabakMonthReport;
+  current: { para: number; day: string } | null;
+  /** Show the weekly shabina form. */
+  editable: boolean;
+  /** Link for another month of the same book. */
+  monthHref: (month: string) => string;
+}
+const { place, month, weeks, report, current, editable, monthHref } = Astro.props;
+const r = report.summary;
+const paraList = (p: number[]) => (p.length ? `${bnDigits(p.length)}টি পারা (${p.map(bnDigits).join(', ')})` : '');
+const ORDINAL = ['১ম', '২য়', '৩য়', '৪র্থ', '৫ম', '৬ষ্ঠ'];
+const shift = (m: string, by: number) => {
+  const d = new Date(`${m}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + by);
+  return d.toISOString().slice(0, 7);
+};
+const n = (v: number | null) => (v === null ? '' : bnDigits(v));
+const pages = (from: number | null, to: number | null) => (from ? (to && to !== from ? `${bnDigits(from)}-${bnDigits(to)}` : bnDigits(from)) : '');
+const inMonth = (day: string) => day.startsWith(month);
+const tilawat = (l: SabakLesson) => (l.tilawatFrom ? `${pages(l.tilawatFrom, l.tilawatTo)} পারা` : '');
+---
+
+<section class="book">
+  <header class="card book__head">
+    <div>
+      <p class="eyebrow">সাপ্তাহিক তথ্য · সবক আদায়</p>
+      <h2>{place.name} <span class="id">{studentCode(place.studentNo)}</span></h2>
+      <p class="muted">{place.courseTitle} · {place.batchName}{place.address && ` · ${place.address}`}</p>
+      {current && <p>এখন সবক চলছে <strong>{bnDigits(current.para)} পারায়</strong> <small class="muted">({dayBn(current.day)})</small></p>}
+    </div>
+    <nav class="months" aria-label="মাস">
+      <a class="button button--ghost button--sm" href={monthHref(shift(month, -1))}>আগের মাস</a>
+      <strong>{monthBn(month, true)}</strong>
+      <a class="button button--ghost button--sm" href={monthHref(shift(month, 1))}>পরের মাস</a>
+      <button type="button" class="button button--ghost button--sm no-print" onclick="window.print()"><Icon name="printer" /> প্রিন্ট</button>
+    </nav>
+  </header>
+
+  {weeks.map((w, i) => (
+    <article class="card week">
+      <div class="card__head">
+        <h3>সপ্তাহ: {ORDINAL[i] ?? bnDigits(i + 1)}</h3>
+        <small class="muted">{dayBn(w.days[0]!.day)} থেকে {dayBn(w.days[6]!.day)}</small>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th rowspan="2">বার</th>
+              <th colspan="2">সবক</th>
+              <th colspan="4">সাত সবক</th>
+              <th colspan="4">আমুখতা</th>
+              <th rowspan="2">দৈনিক তিলাওয়াত</th>
+              <th rowspan="2">শিক্ষক</th>
+              <th rowspan="2">তারিখ</th>
+            </tr>
+            <tr>
+              <th>পারা</th><th>পৃষ্ঠা</th>
+              <th>পারা</th><th>পৃষ্ঠা</th><th>পরিমাণ</th><th>ভুল</th>
+              <th>পারা</th><th>পৃষ্ঠা</th><th>পরিমাণ</th><th>ভুল</th>
+            </tr>
+          </thead>
+          <tbody>
+            {w.days.map(({ day, lesson: l }) => (
+              <tr class:list={{ out: !inMonth(day) }}>
+                <th scope="row">{DAY_BN[weekday(day)]}</th>
+                {!l ? (
+                  <td colspan="10" class="muted"></td>
+                ) : l.status !== 'read' ? (
+                  <td colspan="10" class="away">{SABAK_STATUS_BN[l.status]}{l.note && ` · ${l.note}`}</td>
+                ) : (
+                  <>
+                    <td class="num">{n(l.sabakPara)}</td>
+                    <td class="num">{pages(l.sabakFrom, l.sabakTo)}</td>
+                    <td class="num">{n(l.satPara)}</td>
+                    <td class="num">{pages(l.satFrom, l.satTo)}</td>
+                    <td class="num">{n(l.satAmount)}</td>
+                    <td class="num">{n(l.satMistakes)}</td>
+                    <td class="num">{n(l.amukhtaPara)}</td>
+                    <td class="num">{pages(l.amukhtaFrom, l.amukhtaTo)}</td>
+                    <td class="num">{n(l.amukhtaAmount)}</td>
+                    <td class="num">{n(l.amukhtaMistakes)}</td>
+                  </>
+                )}
+                <td>{l && l.status === 'read' ? tilawat(l) : ''}{l?.status === 'read' && l.note && <small class="muted block">{l.note}</small>}</td>
+                <td><small>{l?.markedByName}</small></td>
+                <td class="num">{bnDigits(Number(day.slice(8)))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <dl class="totals">
+        <div><dt>পড়েছে</dt><dd>{bnDigits(w.summary.readDays)} দিন{w.summary.absent + w.summary.sick + w.summary.leave > 0 && <small class="muted"> · অনুপস্থিত {bnDigits(w.summary.absent)}, অসুস্থ {bnDigits(w.summary.sick)}, ছুটি {bnDigits(w.summary.leave)}</small>}</dd></div>
+        <div><dt>মোট সবক</dt><dd>{bnDigits(w.summary.sabakPages)} পৃষ্ঠা</dd></div>
+        <div><dt>সাত সবক / আমুখতা</dt><dd>{bnDigits(w.summary.satAmount)} / {bnDigits(w.summary.amukhtaAmount)}</dd></div>
+        <div><dt>কোন কোন পারা</dt><dd>{w.summary.paras.length ? w.summary.paras.map(bnDigits).join(', ') : '·'}</dd></div>
+        <div><dt>মোট লোকমা (ভুল)</dt><dd>{bnDigits(w.summary.lokma)}</dd></div>
+        <div><dt>দৈনিক তিলাওয়াত</dt><dd>{bnDigits(w.summary.tilawatParas)} পারা</dd></div>
+        <div><dt>সাপ্তাহিক শবিনার পারা</dt><dd>{w.shabina || '·'}</dd></div>
+        {w.note && <div class="wide"><dt>শিক্ষকের মন্তব্য</dt><dd>{w.note}</dd></div>}
+      </dl>
+      {editable && (
+        <details class="no-print">
+          <summary>শবিনা ও সাপ্তাহিক মন্তব্য লিখুন</summary>
+          <form method="post" class="form-grid week-form">
+            <input type="hidden" name="action" value="week" />
+            <input type="hidden" name="weekStart" value={w.start} />
+            <label class="field"><span>তিলাওয়াতকৃত শবিনার পারা</span><input name="shabina" value={w.shabina} maxlength="120" placeholder="যেমন ২১ থেকে ২৫" /></label>
+            <label class="field wide"><span>মন্তব্য (ঐচ্ছিক)</span><input name="note" value={w.note} maxlength="300" /></label>
+            <button class="button">সংরক্ষণ</button>
+          </form>
+        </details>
+      )}
+    </article>
+  ))}
+
+  <article class="card report">
+    <div class="card__head">
+      <h3>মাসিক রিপোর্ট · {monthBn(month, true)}</h3>
+      <small class="muted">এই মাসের দিনগুলোর লেখা থেকে নিজে যোগ হয়েছে</small>
+    </div>
+    <dl class="totals">
+      <div><dt>নতুন সবক পড়া হয়েছে</dt><dd>{bnDigits(r.sabakPages)} পৃষ্ঠা{r.sabakParas.length > 0 && <small class="muted block">{paraList(r.sabakParas)}</small>}</dd></div>
+      <div><dt>আমুখতা শোনানো হয়েছে</dt><dd>{bnDigits(r.amukhtaAmount)} পৃষ্ঠা{r.amukhtaParas.length > 0 && <small class="muted block">{paraList(r.amukhtaParas)}</small>}</dd></div>
+      <div><dt>সাত সবক</dt><dd>{bnDigits(r.satAmount)} পৃষ্ঠা</dd></div>
+      <div><dt>মোট লোকমার সংখ্যা</dt><dd>{bnDigits(r.lokma)}</dd></div>
+      <div><dt>দৈনিক তিলাওয়াতকৃত পারার পরিমাণ</dt><dd>{bnDigits(r.tilawatParas)} পারা</dd></div>
+      <div><dt>শবিনা পড়ার পরিমাণ</dt><dd>{report.shabina.length ? report.shabina.map((x) => x.text).join('; ') : '·'}</dd></div>
+      <div><dt>মোট উপস্থিতি</dt><dd>{bnDigits(r.readDays)} দিন</dd></div>
+      <div><dt>মোট অনুপস্থিতি</dt><dd>{bnDigits(r.absent + r.sick + r.leave)} দিন{r.sick + r.leave > 0 && <small class="muted block">অনুপস্থিত {bnDigits(r.absent)}, অসুস্থ {bnDigits(r.sick)}, ছুটি {bnDigits(r.leave)}</small>}</dd></div>
+    </dl>
+    <div class="assessment">
+      <strong>শ্রেণী শিক্ষকের মূল্যায়ন ও অভিমত</strong>
+      {report.assessment ? (
+        <>
+          <p class="body">{report.assessment}</p>
+          <small class="muted">{report.assessedBy}{report.assessedAt && ` · ${dateBn(report.assessedAt)}`}</small>
+        </>
+      ) : (
+        <p class="muted">এখনো লেখা হয়নি।</p>
+      )}
+    </div>
+    {editable && (
+      <details class="no-print">
+        <summary>{report.assessment ? 'মূল্যায়ন বদলান' : 'মাসের মূল্যায়ন লিখুন'}</summary>
+        <form method="post" class="week-form">
+          <input type="hidden" name="action" value="month" />
+          <label class="field"><span>মূল্যায়ন ও অভিমত</span><textarea name="assessment" rows="4" maxlength="2000">{report.assessment}</textarea></label>
+          <button class="button">সংরক্ষণ</button>
+        </form>
+      </details>
+    )}
+  </article>
+</section>
+
+<style>
+  .book {
+    display: grid;
+    gap: var(--space-5);
+  }
+  .book__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+  .book__head h2 {
+    margin-block: var(--space-1);
+  }
+  .book__head p {
+    margin: var(--space-1) 0 0;
+  }
+  .months {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .week th[scope='row'] {
+    white-space: nowrap;
+  }
+  .week thead th {
+    text-align: center;
+  }
+  .out {
+    opacity: 0.55;
+  }
+  .away {
+    text-align: center;
+    font-weight: 600;
+    color: var(--warn-700);
+  }
+  .block {
+    display: block;
+  }
+  .totals {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: var(--space-3);
+    margin: var(--space-6) 0 0;
+  }
+  .totals div {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--mint-100);
+  }
+  .totals .wide {
+    grid-column: 1 / -1;
+  }
+  .totals dt {
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+  .totals dd {
+    margin: 0;
+    font-weight: 700;
+  }
+  .assessment {
+    margin-top: var(--space-4);
+  }
+  .assessment p {
+    margin: var(--space-1) 0;
+  }
+  .body {
+    white-space: pre-line;
+  }
+  .report .totals {
+    margin-top: 0;
+  }
+  .week-form {
+    margin-top: var(--space-3);
+  }
+  details {
+    margin-top: var(--space-4);
+  }
+  @media print {
+    .no-print {
+      display: none !important;
+    }
+    .week,
+    .report {
+      break-inside: avoid;
+    }
+  }
+</style>

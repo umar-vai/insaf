@@ -1,0 +1,45 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../../../layouts/Admin.astro';
+import SabakBook from '../../../../components/SabakBook.astro';
+import { currentSabakPara, sabakMonthReport, saveSabakMonth, hifzPlace, sabakMonth, saveSabakWeek } from '../../../../server/sabak';
+import { todayDhaka } from '../../../../lib/offline';
+
+// A hifz student's monthly sabak book for the office (print, weekly shabina line).
+const actor = Astro.locals.staff!;
+const id = Astro.params.id!;
+const here = `/admin/offline/sabak/${id}`;
+const askedMonth = Astro.url.searchParams.get('month') ?? '';
+const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(askedMonth) ? askedMonth : todayDhaka().slice(0, 7);
+const place = await hifzPlace(env.DB, id);
+if (!place) return new Response('এই ছাত্র এখন হিফজের কোনো ক্লাসে নেই।', { status: 404 });
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = form.get('action');
+  const ok =
+    action === 'week'
+      ? (await saveSabakWeek(env.DB, actor, id, String(form.get('weekStart') ?? ''), String(form.get('shabina') ?? ''), String(form.get('note') ?? '')))
+      : action === 'month' && (await saveSabakMonth(env.DB, { email: actor, name: 'অফিস' }, id, month, String(form.get('assessment') ?? '')));
+  return Astro.redirect(`${here}?month=${month}&${ok ? 'saved=1' : 'error=1'}`, 303);
+}
+const [weeks, current] = await Promise.all([sabakMonth(env.DB, id, month), currentSabakPara(env.DB, id)]);
+const report = await sabakMonthReport(env.DB, id, month, weeks);
+---
+
+<Admin title={`সবকের খাতা · ${place.name}`}>
+  <p class="crumb no-print"><a href={`/admin/offline/sabak?batch=${place.batchId}`}>← {place.batchName}, সবক আদায়</a> · <a href={`/admin/offline/students/${id}`}>ছাত্রের প্রোফাইল</a></p>
+  {Astro.url.searchParams.has('saved') && <p class="note note--good" role="status">সংরক্ষণ হয়েছে।</p>}
+  {Astro.url.searchParams.has('error') && <p class="note note--bad" role="alert">সংরক্ষণ হয়নি।</p>}
+  <SabakBook place={place} month={month} weeks={weeks} report={report} current={current} editable monthHref={(m) => `${here}?month=${m}`} />
+</Admin>
+
+<style>
+  .crumb {
+    margin: 0 0 var(--space-3);
+  }
+  @media print {
+    .no-print {
+      display: none;
+    }
+  }
+</style>

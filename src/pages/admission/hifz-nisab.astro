@@ -1,0 +1,43 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageHero from '../../components/PageHero.astro';
+import Icon from '../../components/Icon.astro';
+import { HIFZ_NISAB, HIFZ_NISAB_LEAD, HIFZ_NISAB_TITLE } from '../../lib/hifz-nisab';
+
+// The hifz department's syllabus, word for word from the madrasa's book.
+Astro.response.headers.set('Cache-Control', 'public, max-age=300, s-maxage=3600');
+---
+
+<Base title={HIFZ_NISAB_TITLE} description="মাদরাসাতুল ইনসাফের হিফজ বিভাগের পাঠ্য বিষয়: হিফজুল কুরআন, তাজবীদ, তাহজীব ও জরুরি মাসআলা-মাসায়েল।">
+  <PageHero eyebrow="হিফজুল কুরআন শাখা" title={HIFZ_NISAB_TITLE} crumbs={[{ href: '/admission', label: 'ভর্তি' }, { href: '/admission/hifz-nisab', label: 'হিফজের নিসাব' }]} />
+  <section class="container section">
+    <article class="prose nisab">
+      <p class="lead"><strong>{HIFZ_NISAB_LEAD}</strong></p>
+      {HIFZ_NISAB.map((part) => (
+        <section>
+          <h2>{part.no}. {part.title}</h2>
+          {part.paragraphs.map((p) => <p>{p}</p>)}
+          {part.books && <ul class="books">{part.books.map((b) => <li><strong>{b.label}</strong> {b.text}</li>)}</ul>}
+        </section>
+      ))}
+      <p><a class="button" href="/admission/apply?dept=hifz"><Icon name="check" size={18} /> হিফজ বিভাগে ভর্তির আবেদন করুন</a></p>
+    </article>
+  </section>
+</Base>
+
+<style>
+  .nisab {
+    max-width: 780px;
+    margin-inline: auto;
+  }
+  .nisab h2 {
+    margin-top: var(--space-8);
+    font-size: var(--text-xl);
+  }
+  .books {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: var(--space-3);
+  }
+</style>
