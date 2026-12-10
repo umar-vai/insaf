@@ -1,0 +1,41 @@
+---
+import { env } from 'cloudflare:workers';
+import AccountShell from '../../../../../components/AccountShell.astro';
+import NotTeacher from '../../../../../components/NotTeacher.astro';
+import HifzYearReport from '../../../../../components/HifzYearReport.astro';
+import { teacherSession } from '../../../../../server/panels';
+import { hifzPlaceForTeacher } from '../../../../../server/sabak';
+import { hifzYearPage, saveHifzYearNote } from '../../../../../server/hifz-results';
+import { getSettings } from '../../../../../server/settings';
+import { todayDhaka } from '../../../../../lib/offline';
+
+// A hifz student's results and yearly report for the class teacher.
+Astro.response.headers.set('Cache-Control', 'no-store');
+const id = Astro.params.id!;
+const here = `/teacher/sabak/student/${id}/year`;
+const { me, teacher } = await teacherSession(env.DB, env, Astro.request.headers.get('Cookie'));
+if (!me) return Astro.redirect(`/account?return=${encodeURIComponent(here)}`, 303);
+const place = teacher ? await hifzPlaceForTeacher(env.DB, teacher.id, id) : null;
+if (teacher && !place) return new Response('এই ছাত্র আপনার হিফজের ক্লাসে নেই।', { status: 403 });
+const s = await getSettings(env.DB);
+const data = place ? await hifzYearPage(env.DB, id, Astro.url.searchParams.get('year'), todayDhaka(), s) : null;
+if (Astro.request.method === 'POST' && teacher && data) {
+  const form = await Astro.request.formData();
+  const ok = form.get('action') === 'year' && (await saveHifzYearNote(env.DB, { email: me.email, name: teacher.name }, id, data.year, String(form.get('assessment') ?? '')));
+  return Astro.redirect(`${here}?year=${encodeURIComponent(data.year.key)}&${ok ? 'saved=1' : 'error=1'}`, 303);
+}
+---
+
+{
+  !teacher || !place || !data ? (
+    <NotTeacher me={me} />
+  ) : (
+    <AccountShell me={me} active="t-sabak" title={`ফলাফল · ${place.name}`} mode="teacher">
+      <div class="ui">
+        {Astro.url.searchParams.has('saved') && <p class="note note--good" role="status">সংরক্ষণ হয়েছে।</p>}
+        {Astro.url.searchParams.has('error') && <p class="note note--bad" role="alert">সংরক্ষণ হয়নি।</p>}
+        <HifzYearReport place={place} {...data} limits={s} editable yearHref={(k) => `${here}?year=${encodeURIComponent(k)}`} bookHref={`/teacher/sabak/student/${id}`} />
+      </div>
+    </AccountShell>
+  )
+}

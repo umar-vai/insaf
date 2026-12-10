@@ -50,7 +50,7 @@ const others = hifzIds.length > 1
         {!place || !report ? (
           <p class="card muted">হিফজ বিভাগে ভর্তি থাকলে এখানে সবকের খাতা দেখাবে।</p>
         ) : (
-          <SabakBook place={place} month={month} weeks={weeks} report={report} current={current} editable={false} monthHref={(m) => `?student=${place.studentId}&month=${m}`} />
+          <SabakBook place={place} month={month} weeks={weeks} report={report} current={current} editable={false} yearHref={`/account/offline/sabak/year?student=${place.studentId}`} monthHref={(m) => `?student=${place.studentId}&month=${m}`} />
         )}
       </div>
     </AccountShell>

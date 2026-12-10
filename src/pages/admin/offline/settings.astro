@@ -75,6 +75,15 @@ const gatewayOn = sslConfigured(await gatewayEnv(env.DB, env));
       </label>
     </fieldset>
 
+    <fieldset class="card form-grid" id="hifz" disabled={!owner}>
+      <h3><Icon name="chart" /> হিফজের পরীক্ষার বিভাগ (তাকদীর)</h3>
+      <p class="wide muted"><small>হিফজ, তাজবীদ ও মাসায়েলের মোট নম্বরের শতকরা কত হলে কোন বিভাগ। মাকবুলের নিচে রাসিব (অকৃতকার্য)। সংখ্যাগুলো বড় থেকে ছোট হতে হবে।</small></p>
+      <label class="field"><span>মুমতাজ (স্টার মার্ক), কমপক্ষে %</span><input name="hifzMumtaz" inputmode="numeric" value={s.hifzMumtaz} /></label>
+      <label class="field"><span>জায়্যিদ জিদ্দান (১ম বিভাগ), কমপক্ষে %</span><input name="hifzJayyidJiddan" inputmode="numeric" value={s.hifzJayyidJiddan} /></label>
+      <label class="field"><span>জায়্যিদ (২য় বিভাগ), কমপক্ষে %</span><input name="hifzJayyid" inputmode="numeric" value={s.hifzJayyid} /></label>
+      <label class="field"><span>মাকবুল (পাশ), কমপক্ষে %</span><input name="hifzMaqbul" inputmode="numeric" value={s.hifzMaqbul} /></label>
+    </fieldset>
+
     {owner && <button class="button"><Icon name="check" /> সংরক্ষণ করুন</button>}
   </form>
 </Admin>

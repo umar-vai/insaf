@@ -1,0 +1,41 @@
+---
+import { env } from 'cloudflare:workers';
+import AccountShell from '../../../../components/AccountShell.astro';
+import NotOffline from '../../../../components/NotOffline.astro';
+import HifzYearReport from '../../../../components/HifzYearReport.astro';
+import { currentStudent } from '../../../../server/students';
+import { offlineIdsForEmail } from '../../../../server/panels';
+import { hifzPlace, hifzStudentIds } from '../../../../server/sabak';
+import { hifzYearPage } from '../../../../server/hifz-results';
+import { getSettings } from '../../../../server/settings';
+import { todayDhaka } from '../../../../lib/offline';
+
+// Hifz results and the yearly report, read only, for the student or a verified guardian.
+Astro.response.headers.set('Cache-Control', 'no-store');
+const me = await currentStudent(env.DB, env, Astro.request.headers.get('Cookie'));
+if (!me) return Astro.redirect('/account?return=%2Faccount%2Foffline%2Fsabak%2Fyear', 303);
+const ids = await offlineIdsForEmail(env.DB, me.email);
+const hifzIds = await hifzStudentIds(env.DB, ids);
+const asked = Astro.url.searchParams.get('student') ?? '';
+const studentId = hifzIds.includes(asked) ? asked : hifzIds[0];
+const s = await getSettings(env.DB);
+const [place, data] = studentId
+  ? await Promise.all([hifzPlace(env.DB, studentId), hifzYearPage(env.DB, studentId, Astro.url.searchParams.get('year'), todayDhaka(), s)])
+  : [null, null];
+---
+
+{
+  ids.length === 0 ? (
+    <NotOffline me={me} />
+  ) : (
+    <AccountShell me={me} active="offline-sabak" title="হিফজের ফলাফল">
+      <div class="ui">
+        {!place || !data ? (
+          <p class="card muted">হিফজ বিভাগে ভর্তি থাকলে এখানে ফলাফল ও বাৎসরিক রিপোর্ট দেখাবে।</p>
+        ) : (
+          <HifzYearReport place={place} {...data} limits={s} editable={false} yearHref={(k) => `?student=${place.studentId}&year=${encodeURIComponent(k)}`} bookHref={`/account/offline/sabak?student=${place.studentId}`} />
+        )}
+      </div>
+    </AccountShell>
+  )
+}
