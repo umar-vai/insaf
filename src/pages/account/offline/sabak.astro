@@ -1,0 +1,66 @@
+---
+import { env } from 'cloudflare:workers';
+import AccountShell from '../../../components/AccountShell.astro';
+import NotOffline from '../../../components/NotOffline.astro';
+import SabakBook from '../../../components/SabakBook.astro';
+import { currentStudent } from '../../../server/students';
+import { offlineIdsForEmail } from '../../../server/panels';
+import { currentSabakPara, hifzPlace, hifzStudentIds, sabakMonth } from '../../../server/sabak';
+import { studentCode, todayDhaka } from '../../../lib/offline';
+
+// The hifz sabak book, read only, for the student or a verified guardian.
+// Brothers and sisters on one login choose whose book to see.
+Astro.response.headers.set('Cache-Control', 'no-store');
+const me = await currentStudent(env.DB, env, Astro.request.headers.get('Cookie'));
+if (!me) return Astro.redirect('/account?return=%2Faccount%2Foffline%2Fsabak', 303);
+const ids = await offlineIdsForEmail(env.DB, me.email);
+const hifzIds = await hifzStudentIds(env.DB, ids);
+const asked = Astro.url.searchParams.get('student') ?? '';
+const studentId = hifzIds.includes(asked) ? asked : hifzIds[0];
+const askedMonth = Astro.url.searchParams.get('month') ?? '';
+const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(askedMonth) ? askedMonth : todayDhaka().slice(0, 7);
+const [place, weeks, current] = studentId
+  ? await Promise.all([hifzPlace(env.DB, studentId), sabakMonth(env.DB, studentId, month), currentSabakPara(env.DB, studentId)])
+  : [null, [], null];
+const others = hifzIds.length > 1
+  ? (await env.DB.prepare(`SELECT id, name, student_no AS studentNo FROM offline_students WHERE id IN (${hifzIds.map(() => '?').join(',')}) ORDER BY student_no`).bind(...hifzIds).all<{ id: string; name: string; studentNo: number | null }>()).results
+  : [];
+---
+
+{
+  ids.length === 0 ? (
+    <NotOffline me={me} />
+  ) : (
+    <AccountShell me={me} active="offline-sabak" title="সবক আদায়">
+      <div class="ui">
+        <header class="page-head">
+          <div>
+            <h1>সবক আদায়</h1>
+            <p>হিফজের শিক্ষক প্রতিদিন যা লেখেন: সবক, সাত সবক, আমুখতা, দৈনিক তিলাওয়াত আর সপ্তাহের শবিনা।</p>
+          </div>
+        </header>
+        {others.length > 1 && (
+          <nav class="kids" aria-label="ছাত্র বেছে নিন">
+            {others.map((o) => (
+              <a class:list={['button button--sm', o.id === studentId ? '' : 'button--ghost']} href={`?student=${o.id}&month=${month}`} aria-current={o.id === studentId ? 'page' : undefined}>{o.name} {studentCode(o.studentNo)}</a>
+            ))}
+          </nav>
+        )}
+        {!place ? (
+          <p class="card muted">হিফজ বিভাগে ভর্তি থাকলে এখানে সবকের খাতা দেখাবে।</p>
+        ) : (
+          <SabakBook place={place} month={month} weeks={weeks} current={current} editable={false} monthHref={(m) => `?student=${place.studentId}&month=${m}`} />
+        )}
+      </div>
+    </AccountShell>
+  )
+}
+
+<style>
+  .kids {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+  }
+</style>

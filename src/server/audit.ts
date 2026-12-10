@@ -48,6 +48,8 @@ export const ACTION_BN: Record<string, string> = {
   'donor.template.archive': 'দাতার টেমপ্লেট সরানো',
   'expense.checked': 'খরচ যাচাই (১ম ধাপ)',
   'attendance.save': 'হাজিরা সংরক্ষণ',
+  'sabak.save': 'হিফজের সবক লেখা',
+  'sabak.week': 'সবকের সাপ্তাহিক শবিনা',
   'batch.create': 'নতুন ব্যাচ',
   'batch.update': 'ব্যাচ বদল',
   'batch.teacher.add': 'ব্যাচে বিষয়ের শিক্ষক যোগ',

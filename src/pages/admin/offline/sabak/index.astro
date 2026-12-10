@@ -1,0 +1,93 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../../../layouts/Admin.astro';
+import Icon from '../../../../components/Icon.astro';
+import SabakSheet from '../../../../components/SabakSheet.astro';
+import { hifzBatches, sabakSheet, saveSabakDay, type SabakSaveError } from '../../../../server/sabak';
+import { isYmd, todayDhaka } from '../../../../lib/offline';
+import { bnDigits } from '../../../../lib/format';
+
+// Hifz sabak book (সবক আদায়) for the office: every hifz class with how many
+// lines are written for the day, and the same sheet the teacher uses, to see
+// or correct a day. Each change is in the audit log.
+const actor = Astro.locals.staff!;
+const here = '/admin/offline/sabak';
+const today = todayDhaka();
+let day = Astro.url.searchParams.get('day') ?? today;
+let batchId = Astro.url.searchParams.get('batch') ?? '';
+let draft: FormData | null = null;
+let bad: SabakSaveError | null = null;
+let failed = false;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  day = String(form.get('day') ?? '');
+  batchId = String(form.get('batch') ?? '');
+  const r = await saveSabakDay(env.DB, { email: actor, name: 'অফিস' }, batchId, day, today, form);
+  if (r.ok) return Astro.redirect(`${here}?batch=${encodeURIComponent(batchId)}&day=${day}&saved=${r.value.saved + r.value.cleared}`, 303);
+  draft = form;
+  bad = r.bad ?? null;
+  failed = !bad;
+}
+if (!isYmd(day) || day > today) day = today;
+const batches = await hifzBatches(env.DB, day);
+const batch = batches.find((b) => b.id === batchId) ?? null;
+const rows = batch ? await sabakSheet(env.DB, batch.id, day) : [];
+const saved = Astro.url.searchParams.get('saved');
+---
+
+<Admin title="হিফজের সবক আদায়">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow">একাডেমিক</p>
+      <h1>হিফজের সবক আদায়</h1>
+      <p>হিফজ ও হিফজ রিভিশন শাখার ক্লাসের শিক্ষক প্রতিদিন শিক্ষক প্যানেল থেকে সবক লেখেন। অফিস এখানে যেকোনো দিনের লেখা দেখতে ও ঠিক করতে পারে। অভিভাবক পোর্টালে শুধু দেখতে পান।</p>
+    </div>
+  </header>
+  {saved !== null && <p class="note note--good" role="status">{bnDigits(Number(saved) || 0)} জনের সবক সংরক্ষণ হয়েছে।</p>}
+  {failed && <p class="note note--bad" role="alert">সংরক্ষণ হয়নি। ক্লাস ও তারিখ দেখে আবার চেষ্টা করুন।</p>}
+
+  <form class="card pick" method="get">
+    <label class="field"><span>তারিখ</span><input type="date" name="day" value={day} max={today} /></label>
+    {batch && <input type="hidden" name="batch" value={batch.id} />}
+    <button class="button button--ghost">দেখুন</button>
+  </form>
+
+  <section class="card">
+    <div class="card__head"><h2>হিফজের ক্লাস</h2></div>
+    {batches.length === 0 ? (
+      <p class="muted">হিফজুল কুরআন বা হিফজ রিভিশন শাখায় কোনো চলমান ক্লাস নেই। "ক্লাস ও রুটিন" থেকে এই বিভাগের ক্লাস তৈরি করলে এখানে আসবে।</p>
+    ) : (
+      <ul class="list">
+        {batches.map((b) => (
+          <li>
+            <div><strong>{b.name}</strong><small>{b.courseTitle} · {bnDigits(b.written)} / {bnDigits(b.students)} জনের সবক লেখা হয়েছে</small></div>
+            <a class:list={['button button--sm', b.id === batch?.id ? '' : 'button--ghost']} href={`?batch=${b.id}&day=${day}`}><Icon name="book" /> খুলুন</a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </section>
+
+  {batch && (
+    <section class="section-block">
+      {rows.length === 0 ? (
+        <p class="card muted">এই ক্লাসে কোনো চলমান ছাত্র নেই।</p>
+      ) : (
+        <SabakSheet rows={rows} day={day} batchName={batch.name} draft={draft} bad={bad} bookHref={(sid) => `${here}/${sid}`} hidden={{ batch: batch.id }} />
+      )}
+    </section>
+  )}
+</Admin>
+
+<style>
+  .pick {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+  .section-block {
+    margin-top: var(--space-5);
+  }
+</style>

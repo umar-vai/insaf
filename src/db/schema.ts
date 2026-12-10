@@ -1394,3 +1394,43 @@ export const bankStatementDeliveries = sqliteTable('bank_statement_deliveries', 
   reviewedAt: text('reviewed_at'),
   reviewedBy: text('reviewed_by'),
 }, (t) => [index('bank_statement_review_idx').on(t.reviewedAt, t.receivedAt)]);
+
+/** One hifz student's sabak for one day (migration 0013). Saving again replaces it. */
+export const hifzLessons = sqliteTable('hifz_lessons', {
+  id: text('id').primaryKey(),
+  studentId: text('student_id').notNull().references(() => offlineStudents.id),
+  enrollmentId: text('enrollment_id').notNull().references(() => offlineEnrollments.id),
+  batchId: text('batch_id').notNull().references(() => offlineBatches.id),
+  day: text('day').notNull(),
+  status: text('status', { enum: ['read', 'absent', 'sick', 'leave'] }).notNull(),
+  sabakPara: integer('sabak_para'),
+  sabakFrom: integer('sabak_from'),
+  sabakTo: integer('sabak_to'),
+  satPara: integer('sat_para'),
+  satFrom: integer('sat_from'),
+  satTo: integer('sat_to'),
+  satAmount: integer('sat_amount'),
+  satMistakes: integer('sat_mistakes'),
+  amukhtaPara: integer('amukhta_para'),
+  amukhtaFrom: integer('amukhta_from'),
+  amukhtaTo: integer('amukhta_to'),
+  amukhtaAmount: integer('amukhta_amount'),
+  amukhtaMistakes: integer('amukhta_mistakes'),
+  tilawatFrom: integer('tilawat_from'),
+  tilawatTo: integer('tilawat_to'),
+  note: text('note').notNull().default(''),
+  markedBy: text('marked_by').notNull(),
+  markedByName: text('marked_by_name').notNull().default(''),
+  createdAt: timestamp('created_at'),
+  updatedAt: timestamp('updated_at'),
+}, (t) => [uniqueIndex('hifz_lessons_one_idx').on(t.studentId, t.day), index('hifz_lessons_batch_idx').on(t.batchId, t.day)]);
+
+/** What the teacher writes once a week for a hifz student: the shabina paras. */
+export const hifzWeeks = sqliteTable('hifz_weeks', {
+  studentId: text('student_id').notNull().references(() => offlineStudents.id),
+  weekStart: text('week_start').notNull(),
+  shabina: text('shabina').notNull().default(''),
+  note: text('note').notNull().default(''),
+  updatedBy: text('updated_by').notNull(),
+  updatedAt: timestamp('updated_at'),
+}, (t) => [primaryKey({ columns: [t.studentId, t.weekStart] })]);

@@ -10,10 +10,12 @@ import '../styles/panel.css';
 import type { Student } from '../server/students';
 import { loginLabel } from '../server/password';
 import { unreadCount } from '../server/notifications';
+import { hifzBatches, hifzStudentIds } from '../server/sabak';
+import { todayDhaka } from '../lib/offline';
 
 interface Props {
   me: Student;
-  active: 'home' | 'profile' | 'offline' | 'offline-fees' | 'offline-attendance' | 'offline-results' | 'offline-homework' | 'offline-rate' | 'offline-id' | 'offline-tickets' | 'offline-notifications' | 'offline-leave' | 'offline-library' | 't-home' | 't-leave' | 't-salary' | 't-tickets' | 't-notifications' | 't-attendance';
+  active: 'home' | 'profile' | 'offline' | 'offline-fees' | 'offline-attendance' | 'offline-results' | 'offline-homework' | 'offline-rate' | 'offline-id' | 'offline-tickets' | 'offline-notifications' | 'offline-leave' | 'offline-library' | 'offline-sabak' | 't-home' | 't-sabak' | 't-leave' | 't-salary' | 't-tickets' | 't-notifications' | 't-attendance';
   title: string;
   /** The teacher panel uses the same frame with its own menu. */
   mode?: 'student' | 'teacher';
@@ -27,6 +29,11 @@ const initial = (me.name.trim() || me.email).charAt(0).toUpperCase();
 const unread = mode === 'teacher' ? (teacher ? await unreadCount(env.DB, { teacherId: teacher.id }) : 0) : await unreadCount(env.DB, { studentIds: offlineIds });
 const bell = (label: string) => (unread > 0 ? `${label} (${new Intl.NumberFormat('bn-BD').format(unread)})` : label);
 const shown = loginLabel(me.email);
+// The sabak book shows only for hifz students and hifz teachers.
+const [hifzKids, hifzClasses] = await Promise.all([
+  mode === 'teacher' ? [] : hifzStudentIds(env.DB, offlineIds),
+  teacher && mode === 'teacher' ? hifzBatches(env.DB, todayDhaka(), teacher.id) : [],
+]);
 
 const OFFLINE_NAV = [
   { key: 'offline', href: '/account/offline', label: 'ড্যাশবোর্ড', icon: 'home' },
@@ -35,6 +42,7 @@ const OFFLINE_NAV = [
   { key: 'offline-attendance', href: '/account/offline/attendance', label: 'হাজিরা', icon: 'clipboard' },
   { key: 'offline-results', href: '/account/offline/results', label: 'পরীক্ষার ফল', icon: 'chart' },
   { key: 'offline-homework', href: '/account/offline/homework', label: 'হোমওয়ার্ক ও পাঠ', icon: 'book' },
+  ...(hifzKids.length ? [{ key: 'offline-sabak', href: '/account/offline/sabak', label: 'সবক আদায়', icon: 'book' } as const] : []),
   { key: 'offline-leave', href: '/account/offline/leave', label: 'ছুটির আবেদন', icon: 'calendar' },
   { key: 'offline-library', href: '/account/offline/library', label: 'লাইব্রেরির বই', icon: 'book' },
   { key: 'offline-id', href: '/account/offline/id-card', label: 'আইডি কার্ড', icon: 'user' },
@@ -44,6 +52,7 @@ const OFFLINE_NAV = [
 ] as const;
 const TEACHER_NAV = [
   { key: 't-home', href: '/teacher', label: 'শিক্ষক ড্যাশবোর্ড', icon: 'grid' },
+  ...(hifzClasses.length ? [{ key: 't-sabak', href: '/teacher/sabak', label: 'সবক আদায়', icon: 'book' } as const] : []),
   { key: 't-notifications', href: '/teacher/notifications', label: bell('নোটিফিকেশন'), icon: 'bell' },
   { key: 't-attendance', href: '/teacher/attendance', label: 'আমার হাজিরা', icon: 'clock' },
   { key: 't-leave', href: '/teacher/leave', label: 'ছুটির আবেদন', icon: 'calendar' },

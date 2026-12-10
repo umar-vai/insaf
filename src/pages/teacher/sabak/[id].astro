@@ -1,0 +1,79 @@
+---
+import { env } from 'cloudflare:workers';
+import AccountShell from '../../../components/AccountShell.astro';
+import NotTeacher from '../../../components/NotTeacher.astro';
+import SabakSheet from '../../../components/SabakSheet.astro';
+import { batchForTeacher, teacherSession } from '../../../server/panels';
+import { isHifzBatch, sabakSheet, saveSabakDay, type SabakSaveError } from '../../../server/sabak';
+import { isYmd, todayDhaka } from '../../../lib/offline';
+import { bnDigits } from '../../../lib/format';
+
+// One hifz class's sabak sheet for a day, written by its teacher.
+Astro.response.headers.set('Cache-Control', 'no-store');
+const id = Astro.params.id!;
+const here = `/teacher/sabak/${id}`;
+const { me, teacher } = await teacherSession(env.DB, env, Astro.request.headers.get('Cookie'));
+if (!me) return Astro.redirect(`/account?return=${encodeURIComponent(here)}`, 303);
+const batch = teacher ? await batchForTeacher(env.DB, teacher.id, id) : null;
+if (teacher && (!batch || !(await isHifzBatch(env.DB, id)))) return new Response('এই হিফজের ক্লাসটি আপনার নয়।', { status: 403 });
+const today = todayDhaka();
+
+let draft: FormData | null = null;
+let bad: SabakSaveError | null = null;
+let failed = false;
+let day = Astro.url.searchParams.get('day') ?? today;
+if (Astro.request.method === 'POST' && teacher && batch) {
+  const form = await Astro.request.formData();
+  day = String(form.get('day') ?? '');
+  const r = await saveSabakDay(env.DB, { email: me.email, name: teacher.name }, id, day, today, form);
+  if (r.ok) return Astro.redirect(`${here}?day=${day}&saved=${r.value.saved + r.value.cleared}`, 303);
+  draft = form;
+  bad = r.bad ?? null;
+  failed = !bad;
+}
+if (!isYmd(day) || day > today) day = today;
+const rows = batch ? await sabakSheet(env.DB, id, day) : [];
+const saved = Astro.url.searchParams.get('saved');
+---
+
+{
+  !teacher || !batch ? (
+    <NotTeacher me={me} />
+  ) : (
+    <AccountShell me={me} active="t-sabak" title={`সবক · ${batch.name}`} mode="teacher">
+      <div class="ui">
+        <header class="page-head">
+          <div>
+            <p class="eyebrow"><a href="/teacher/sabak">সবক আদায়</a></p>
+            <h1>{batch.name}</h1>
+            <p>{batch.courseTitle}</p>
+          </div>
+        </header>
+        {saved !== null && <p class="note note--good" role="status">{bnDigits(Number(saved) || 0)} জনের সবক সংরক্ষণ হয়েছে।</p>}
+        {failed && <p class="note note--bad" role="alert">সংরক্ষণ হয়নি। তারিখ দেখে আবার চেষ্টা করুন।</p>}
+        <form class="card pick" method="get">
+          <label class="field"><span>তারিখ</span><input type="date" name="day" value={day} max={today} onchange="this.form.submit()" /></label>
+          <button class="button button--ghost">অন্য দিনের সবক</button>
+        </form>
+        {rows.length === 0 ? (
+          <p class="card muted">এই ক্লাসে কোনো চলমান ছাত্র নেই।</p>
+        ) : (
+          <SabakSheet rows={rows} day={day} batchName={batch.name} draft={draft} bad={bad} bookHref={(sid) => `/teacher/sabak/student/${sid}`} />
+        )}
+      </div>
+    </AccountShell>
+  )
+}
+
+<style>
+  .pick {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+  }
+  .pick .field {
+    flex: 1 1 200px;
+  }
+</style>

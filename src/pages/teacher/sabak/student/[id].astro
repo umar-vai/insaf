@@ -1,0 +1,48 @@
+---
+import { env } from 'cloudflare:workers';
+import AccountShell from '../../../../components/AccountShell.astro';
+import NotTeacher from '../../../../components/NotTeacher.astro';
+import SabakBook from '../../../../components/SabakBook.astro';
+import { teacherSession } from '../../../../server/panels';
+import { currentSabakPara, hifzPlaceForTeacher, sabakMonth, saveSabakWeek } from '../../../../server/sabak';
+import { todayDhaka } from '../../../../lib/offline';
+
+// A hifz student's monthly sabak book for the class teacher, with the weekly shabina line.
+Astro.response.headers.set('Cache-Control', 'no-store');
+const id = Astro.params.id!;
+const here = `/teacher/sabak/student/${id}`;
+const { me, teacher } = await teacherSession(env.DB, env, Astro.request.headers.get('Cookie'));
+if (!me) return Astro.redirect(`/account?return=${encodeURIComponent(here)}`, 303);
+const place = teacher ? await hifzPlaceForTeacher(env.DB, teacher.id, id) : null;
+if (teacher && !place) return new Response('এই ছাত্র আপনার হিফজের ক্লাসে নেই।', { status: 403 });
+const askedMonth = Astro.url.searchParams.get('month') ?? '';
+const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(askedMonth) ? askedMonth : todayDhaka().slice(0, 7);
+
+if (Astro.request.method === 'POST' && teacher && place) {
+  const form = await Astro.request.formData();
+  const ok = form.get('action') === 'week' && (await saveSabakWeek(env.DB, me.email, id, String(form.get('weekStart') ?? ''), String(form.get('shabina') ?? ''), String(form.get('note') ?? '')));
+  return Astro.redirect(`${here}?month=${month}&${ok ? 'saved=1' : 'error=1'}`, 303);
+}
+const [weeks, current] = place ? await Promise.all([sabakMonth(env.DB, id, month), currentSabakPara(env.DB, id)]) : [[], null];
+---
+
+{
+  !teacher || !place ? (
+    <NotTeacher me={me} />
+  ) : (
+    <AccountShell me={me} active="t-sabak" title={`সবকের খাতা · ${place.name}`} mode="teacher">
+      <div class="ui">
+        <p class="crumb"><a href={`/teacher/sabak/${place.batchId}`}>← {place.batchName}, আজকের সবক</a></p>
+        {Astro.url.searchParams.has('saved') && <p class="note note--good" role="status">সংরক্ষণ হয়েছে।</p>}
+        {Astro.url.searchParams.has('error') && <p class="note note--bad" role="alert">সংরক্ষণ হয়নি।</p>}
+        <SabakBook place={place} month={month} weeks={weeks} current={current} editable monthHref={(m) => `${here}?month=${m}`} />
+      </div>
+    </AccountShell>
+  )
+}
+
+<style>
+  .crumb {
+    margin: 0 0 var(--space-3);
+  }
+</style>
