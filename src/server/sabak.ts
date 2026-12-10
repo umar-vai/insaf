@@ -136,13 +136,18 @@ export type WeekSummary = {
   lokma: number;
   /** The paras heard in sabak, sat sabak and amukhta, in order. */
   paras: number[];
+  /** The paras of the new sabak, and of amukhta, in order. */
+  sabakParas: number[];
+  amukhtaParas: number[];
   tilawatParas: number;
 };
 
 /** Adds up a week (or any set of days) from the daily lines. */
 export function summarize(lessons: readonly SabakEntry[]): WeekSummary {
-  const s: WeekSummary = { readDays: 0, absent: 0, sick: 0, leave: 0, sabakPages: 0, satAmount: 0, satMistakes: 0, amukhtaAmount: 0, amukhtaMistakes: 0, lokma: 0, paras: [], tilawatParas: 0 };
+  const s: WeekSummary = { readDays: 0, absent: 0, sick: 0, leave: 0, sabakPages: 0, satAmount: 0, satMistakes: 0, amukhtaAmount: 0, amukhtaMistakes: 0, lokma: 0, paras: [], sabakParas: [], amukhtaParas: [], tilawatParas: 0 };
   const paras = new Set<number>();
+  const sabakParas = new Set<number>();
+  const amukhtaParas = new Set<number>();
   for (const l of lessons) {
     if (l.status === 'read') s.readDays++;
     else s[l.status]++;
@@ -153,9 +158,14 @@ export function summarize(lessons: readonly SabakEntry[]): WeekSummary {
     s.amukhtaMistakes += l.amukhtaMistakes ?? 0;
     s.tilawatParas += span(l.tilawatFrom, l.tilawatTo);
     for (const p of [l.sabakPara, l.satPara, l.amukhtaPara]) if (p) paras.add(p);
+    if (l.sabakPara) sabakParas.add(l.sabakPara);
+    if (l.amukhtaPara) amukhtaParas.add(l.amukhtaPara);
   }
   s.lokma = s.satMistakes + s.amukhtaMistakes;
-  s.paras = [...paras].sort((a, b) => a - b);
+  const sorted = (x: Set<number>) => [...x].sort((a, b) => a - b);
+  s.paras = sorted(paras);
+  s.sabakParas = sorted(sabakParas);
+  s.amukhtaParas = sorted(amukhtaParas);
   return s;
 }
 
@@ -375,3 +385,42 @@ export const SABAK_FIELD_BN: Record<string, string> = {
   tilawatFrom: 'তিলাওয়াতের শুরুর পারা',
   tilawatTo: 'তিলাওয়াতের শেষ পারা',
 };
+
+// ---- The monthly report (মাসিক রিপোর্ট) ------------------------------------------------
+
+export type SabakMonthReport = { summary: WeekSummary; shabina: { start: string; text: string }[]; assessment: string; assessedBy: string; assessedAt: string | null };
+
+/** The month's totals from its own days only (the weeks may reach into the next or last month), with the teacher's assessment. */
+export async function sabakMonthReport(db: D1Database, studentId: string, month: string, weeks: readonly SabakWeek[]): Promise<SabakMonthReport> {
+  const days = weeks.flatMap((w) => w.days).filter((d) => d.day.startsWith(month) && d.lesson);
+  const note = await db
+    .prepare('SELECT assessment, updated_by_name AS assessedBy, updated_at AS assessedAt FROM hifz_months WHERE student_id = ? AND month = ?')
+    .bind(studentId, month)
+    .first<{ assessment: string; assessedBy: string; assessedAt: string }>();
+  return {
+    summary: summarize(days.map((d) => d.lesson!)),
+    // A week counts for the month it starts in, as on the paper.
+    shabina: weeks.filter((w) => w.shabina && w.start.startsWith(month)).map((w) => ({ start: w.start, text: w.shabina })),
+    assessment: note?.assessment ?? '',
+    assessedBy: note?.assessedBy ?? '',
+    assessedAt: note?.assessedAt ?? null,
+  };
+}
+
+/** The class teacher's monthly assessment. Empty clears it. */
+export async function saveSabakMonth(db: D1Database, actor: { email: string; name: string }, studentId: string, month: string, assessment: string): Promise<boolean> {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return false;
+  const a = assessment.replace(/\r\n/g, '\n').trim().slice(0, 2000);
+  if (!a) await db.prepare('DELETE FROM hifz_months WHERE student_id = ? AND month = ?').bind(studentId, month).run();
+  else
+    await db
+      .prepare(
+        `INSERT INTO hifz_months (student_id, month, assessment, updated_by, updated_by_name) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (student_id, month) DO UPDATE SET assessment = excluded.assessment, updated_by = excluded.updated_by,
+           updated_by_name = excluded.updated_by_name, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`,
+      )
+      .bind(studentId, month, a, actor.email, actor.name.slice(0, 80))
+      .run();
+  await log(db, actor.email, 'sabak.month', `offline_student:${studentId}`, { month, length: a.length });
+  return true;
+}

@@ -5,7 +5,7 @@ import NotOffline from '../../../components/NotOffline.astro';
 import SabakBook from '../../../components/SabakBook.astro';
 import { currentStudent } from '../../../server/students';
 import { offlineIdsForEmail } from '../../../server/panels';
-import { currentSabakPara, hifzPlace, hifzStudentIds, sabakMonth } from '../../../server/sabak';
+import { currentSabakPara, hifzPlace, sabakMonthReport, hifzStudentIds, sabakMonth } from '../../../server/sabak';
 import { studentCode, todayDhaka } from '../../../lib/offline';
 
 // The hifz sabak book, read only, for the student or a verified guardian.
@@ -22,6 +22,7 @@ const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(askedMonth) ? askedMonth : todayDha
 const [place, weeks, current] = studentId
   ? await Promise.all([hifzPlace(env.DB, studentId), sabakMonth(env.DB, studentId, month), currentSabakPara(env.DB, studentId)])
   : [null, [], null];
+const report = studentId ? await sabakMonthReport(env.DB, studentId, month, weeks) : null;
 const others = hifzIds.length > 1
   ? (await env.DB.prepare(`SELECT id, name, student_no AS studentNo FROM offline_students WHERE id IN (${hifzIds.map(() => '?').join(',')}) ORDER BY student_no`).bind(...hifzIds).all<{ id: string; name: string; studentNo: number | null }>()).results
   : [];
@@ -46,10 +47,10 @@ const others = hifzIds.length > 1
             ))}
           </nav>
         )}
-        {!place ? (
+        {!place || !report ? (
           <p class="card muted">হিফজ বিভাগে ভর্তি থাকলে এখানে সবকের খাতা দেখাবে।</p>
         ) : (
-          <SabakBook place={place} month={month} weeks={weeks} current={current} editable={false} monthHref={(m) => `?student=${place.studentId}&month=${m}`} />
+          <SabakBook place={place} month={month} weeks={weeks} report={report} current={current} editable={false} monthHref={(m) => `?student=${place.studentId}&month=${m}`} />
         )}
       </div>
     </AccountShell>

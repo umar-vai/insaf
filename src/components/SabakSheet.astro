@@ -278,6 +278,8 @@ const GROUPS: { title: string; boxes: Box[] }[] = [
   .group {
     display: flex;
     flex-wrap: wrap;
+    align-items: end;
+    align-content: start;
     gap: var(--space-2);
     margin: 0;
     padding: var(--space-2) var(--space-3) var(--space-3);
@@ -302,7 +304,7 @@ const GROUPS: { title: string; boxes: Box[] }[] = [
   }
   .box input {
     width: 100%;
-    min-height: 40px;
+    height: 40px;
     padding: 0 var(--space-2);
     border: 1px solid var(--color-line);
     border-radius: var(--radius-sm);

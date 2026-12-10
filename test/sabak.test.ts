@@ -11,6 +11,8 @@ import {
   monthWeekStarts,
   parseSabakEntry,
   sabakMonth,
+  sabakMonthReport,
+  saveSabakMonth,
   sabakSheet,
   saveSabakDay,
   saveSabakWeek,
@@ -25,7 +27,7 @@ const today = '2026-12-01';
 
 beforeEach(async () => {
   await db.batch(
-    ['hifz_weeks', 'hifz_lessons', 'offline_attendance', 'offline_enrollments', 'batch_teachers', 'offline_batches', 'teachers', 'offline_students', 'admin_events'].map((t) =>
+    ['hifz_months', 'hifz_weeks', 'hifz_lessons', 'offline_attendance', 'offline_enrollments', 'batch_teachers', 'offline_batches', 'teachers', 'offline_students', 'admin_events'].map((t) =>
       db.prepare(`DELETE FROM ${t}`),
     ),
   );
@@ -105,7 +107,7 @@ describe('weeks', () => {
       { ...base, status: 'absent', note: '' },
     ]);
     expect(s).toEqual({
-      readDays: 2, absent: 1, sick: 1, leave: 0, sabakPages: 2, satAmount: 19, satMistakes: 2, amukhtaAmount: 40, amukhtaMistakes: 1, lokma: 3, paras: [5, 22, 26, 28], tilawatParas: 4,
+      readDays: 2, absent: 1, sick: 1, leave: 0, sabakPages: 2, satAmount: 19, satMistakes: 2, amukhtaAmount: 40, amukhtaMistakes: 1, lokma: 3, paras: [5, 22, 26, 28], sabakParas: [5], amukhtaParas: [26, 28], tilawatParas: 4,
     });
   });
 });
@@ -168,7 +170,16 @@ describe('the sabak book', () => {
     expect(last.days).toHaveLength(7);
     expect(last.shabina).toBe('২১ থেকে ২৫');
     expect(last.summary).toMatchObject({ readDays: 2, amukhtaAmount: 9, lokma: 3, paras: [22, 26] });
+    // The monthly report counts only November's own days; 30 Nov is in, the week's December days are not.
+    await saveSabakDay(db, who, batchId, '2026-12-01', today, form({ [`${eid}:amukhtaPara`]: '27', [`${eid}:amukhtaMistakes`]: '5' }));
+    const report = await sabakMonthReport(db, sid, '2026-11', await sabakMonth(db, sid, '2026-11'));
+    expect(report.summary).toMatchObject({ readDays: 2, lokma: 3, amukhtaParas: [22, 26] });
+    expect(report.shabina).toEqual([{ start: '2026-11-28', text: '২১ থেকে ২৫' }]);
+    expect(report.assessment).toBe('');
+    expect(await saveSabakMonth(db, who, sid, '2026-11', ' মাশাআল্লাহ ভালো ')).toBe(true);
+    expect(await saveSabakMonth(db, who, sid, '2026-13', 'x')).toBe(false);
+    expect((await sabakMonthReport(db, sid, '2026-11', weeks))).toMatchObject({ assessment: 'মাশাআল্লাহ ভালো', assessedBy: 'Hafez' });
     const audit = await db.prepare(`SELECT action FROM admin_events WHERE action LIKE 'sabak.%' ORDER BY action`).all<{ action: string }>();
-    expect(new Set(audit.results.map((a) => a.action))).toEqual(new Set(['sabak.save', 'sabak.week']));
+    expect(new Set(audit.results.map((a) => a.action))).toEqual(new Set(['sabak.save', 'sabak.week', 'sabak.month']));
   });
 });

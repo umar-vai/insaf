@@ -1434,3 +1434,13 @@ export const hifzWeeks = sqliteTable('hifz_weeks', {
   updatedBy: text('updated_by').notNull(),
   updatedAt: timestamp('updated_at'),
 }, (t) => [primaryKey({ columns: [t.studentId, t.weekStart] })]);
+
+/** The class teacher's monthly assessment of a hifz student (মাসিক রিপোর্ট). */
+export const hifzMonths = sqliteTable('hifz_months', {
+  studentId: text('student_id').notNull().references(() => offlineStudents.id),
+  month: text('month').notNull(),
+  assessment: text('assessment').notNull().default(''),
+  updatedBy: text('updated_by').notNull(),
+  updatedByName: text('updated_by_name').notNull().default(''),
+  updatedAt: timestamp('updated_at'),
+}, (t) => [primaryKey({ columns: [t.studentId, t.month] })]);

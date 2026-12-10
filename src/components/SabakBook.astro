@@ -4,21 +4,24 @@
 // up from the days, and the shabina paras. The teacher and the office can
 // write the weekly line (action "week"); guardians only read.
 import Icon from './Icon.astro';
-import { SABAK_STATUS_BN, type HifzPlace, type SabakLesson, type SabakWeek } from '../server/sabak';
+import { SABAK_STATUS_BN, type HifzPlace, type SabakLesson, type SabakMonthReport, type SabakWeek } from '../server/sabak';
 import { DAY_BN, dayBn, monthBn, studentCode, weekday } from '../lib/offline';
-import { bnDigits } from '../lib/format';
+import { bnDigits, dateBn } from '../lib/format';
 
 interface Props {
   place: HifzPlace;
   month: string;
   weeks: SabakWeek[];
+  report: SabakMonthReport;
   current: { para: number; day: string } | null;
   /** Show the weekly shabina form. */
   editable: boolean;
   /** Link for another month of the same book. */
   monthHref: (month: string) => string;
 }
-const { place, month, weeks, current, editable, monthHref } = Astro.props;
+const { place, month, weeks, report, current, editable, monthHref } = Astro.props;
+const r = report.summary;
+const paraList = (p: number[]) => (p.length ? `${bnDigits(p.length)}টি পারা (${p.map(bnDigits).join(', ')})` : '');
 const ORDINAL = ['১ম', '২য়', '৩য়', '৪র্থ', '৫ম', '৬ষ্ঠ'];
 const shift = (m: string, by: number) => {
   const d = new Date(`${m}-01T00:00:00Z`);
@@ -125,6 +128,44 @@ const tilawat = (l: SabakLesson) => (l.tilawatFrom ? `${pages(l.tilawatFrom, l.t
       )}
     </article>
   ))}
+
+  <article class="card report">
+    <div class="card__head">
+      <h3>মাসিক রিপোর্ট · {monthBn(month, true)}</h3>
+      <small class="muted">এই মাসের দিনগুলোর লেখা থেকে নিজে যোগ হয়েছে</small>
+    </div>
+    <dl class="totals">
+      <div><dt>নতুন সবক পড়া হয়েছে</dt><dd>{bnDigits(r.sabakPages)} পৃষ্ঠা{r.sabakParas.length > 0 && <small class="muted block">{paraList(r.sabakParas)}</small>}</dd></div>
+      <div><dt>আমুখতা শোনানো হয়েছে</dt><dd>{bnDigits(r.amukhtaAmount)} পৃষ্ঠা{r.amukhtaParas.length > 0 && <small class="muted block">{paraList(r.amukhtaParas)}</small>}</dd></div>
+      <div><dt>সাত সবক</dt><dd>{bnDigits(r.satAmount)} পৃষ্ঠা</dd></div>
+      <div><dt>মোট লোকমার সংখ্যা</dt><dd>{bnDigits(r.lokma)}</dd></div>
+      <div><dt>দৈনিক তিলাওয়াতকৃত পারার পরিমাণ</dt><dd>{bnDigits(r.tilawatParas)} পারা</dd></div>
+      <div><dt>শবিনা পড়ার পরিমাণ</dt><dd>{report.shabina.length ? report.shabina.map((x) => x.text).join('; ') : '·'}</dd></div>
+      <div><dt>মোট উপস্থিতি</dt><dd>{bnDigits(r.readDays)} দিন</dd></div>
+      <div><dt>মোট অনুপস্থিতি</dt><dd>{bnDigits(r.absent + r.sick + r.leave)} দিন{r.sick + r.leave > 0 && <small class="muted block">অনুপস্থিত {bnDigits(r.absent)}, অসুস্থ {bnDigits(r.sick)}, ছুটি {bnDigits(r.leave)}</small>}</dd></div>
+    </dl>
+    <div class="assessment">
+      <strong>শ্রেণী শিক্ষকের মূল্যায়ন ও অভিমত</strong>
+      {report.assessment ? (
+        <>
+          <p class="body">{report.assessment}</p>
+          <small class="muted">{report.assessedBy}{report.assessedAt && ` · ${dateBn(report.assessedAt)}`}</small>
+        </>
+      ) : (
+        <p class="muted">এখনো লেখা হয়নি।</p>
+      )}
+    </div>
+    {editable && (
+      <details class="no-print">
+        <summary>{report.assessment ? 'মূল্যায়ন বদলান' : 'মাসের মূল্যায়ন লিখুন'}</summary>
+        <form method="post" class="week-form">
+          <input type="hidden" name="action" value="month" />
+          <label class="field"><span>মূল্যায়ন ও অভিমত</span><textarea name="assessment" rows="4" maxlength="2000">{report.assessment}</textarea></label>
+          <button class="button">সংরক্ষণ</button>
+        </form>
+      </details>
+    )}
+  </article>
 </section>
 
 <style>
@@ -190,6 +231,18 @@ const tilawat = (l: SabakLesson) => (l.tilawatFrom ? `${pages(l.tilawatFrom, l.t
     margin: 0;
     font-weight: 700;
   }
+  .assessment {
+    margin-top: var(--space-4);
+  }
+  .assessment p {
+    margin: var(--space-1) 0;
+  }
+  .body {
+    white-space: pre-line;
+  }
+  .report .totals {
+    margin-top: 0;
+  }
   .week-form {
     margin-top: var(--space-3);
   }
@@ -200,7 +253,8 @@ const tilawat = (l: SabakLesson) => (l.tilawatFrom ? `${pages(l.tilawatFrom, l.t
     .no-print {
       display: none !important;
     }
-    .week {
+    .week,
+    .report {
       break-inside: avoid;
     }
   }

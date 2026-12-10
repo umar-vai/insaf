@@ -44,3 +44,14 @@ CREATE TABLE hifz_weeks (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   PRIMARY KEY (student_id, week_start)
 );
+
+-- The class teacher's monthly assessment (মাসিক রিপোর্ট). The month's totals are added up from the days.
+CREATE TABLE hifz_months (
+  student_id TEXT NOT NULL REFERENCES offline_students(id),
+  month TEXT NOT NULL,
+  assessment TEXT NOT NULL DEFAULT '',
+  updated_by TEXT NOT NULL,
+  updated_by_name TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (student_id, month)
+);

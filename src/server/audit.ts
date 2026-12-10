@@ -50,6 +50,7 @@ export const ACTION_BN: Record<string, string> = {
   'attendance.save': 'হাজিরা সংরক্ষণ',
   'sabak.save': 'হিফজের সবক লেখা',
   'sabak.week': 'সবকের সাপ্তাহিক শবিনা',
+  'sabak.month': 'হিফজের মাসিক মূল্যায়ন',
   'batch.create': 'নতুন ব্যাচ',
   'batch.update': 'ব্যাচ বদল',
   'batch.teacher.add': 'ব্যাচে বিষয়ের শিক্ষক যোগ',
