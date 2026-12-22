@@ -37,8 +37,8 @@ const { items, openFirst = false } = Astro.props;
     border: 1px solid var(--color-line);
     border-radius: var(--radius);
     transition:
-      border-color 0.25s,
-      box-shadow 0.25s;
+      border-color var(--dur) ease,
+      box-shadow var(--dur) ease;
   }
   details[open] {
     border-color: var(--leaf-200);
@@ -60,7 +60,7 @@ const { items, openFirst = false } = Astro.props;
   .faq :global(.faq__chev) {
     flex: none;
     color: var(--color-primary);
-    transition: transform 0.3s var(--ease);
+    transition: transform var(--dur) var(--ease-out);
   }
   details[open] :global(.faq__chev) {
     transform: rotate(180deg);

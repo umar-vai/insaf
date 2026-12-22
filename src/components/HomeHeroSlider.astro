@@ -6,7 +6,7 @@ import { bnDigits } from '../lib/format';
 // Full width home hero. Each slide has a wide photo (desktop, laptop, tablet
 // landscape) and a tall photo (phone, tablet portrait). Both photos leave a
 // green area for the text: on the left when wide, on top when tall.
-const AUTOPLAY_MS = 3000;
+const AUTOPLAY_MS = 6000;
 
 const slides = [
   {
@@ -133,13 +133,13 @@ const pad = (n: number) => bnDigits(String(n).padStart(2, '0'));
     const slides = Array.from(hero.querySelectorAll<HTMLElement>('[data-slide]'));
     const dots = Array.from(hero.querySelectorAll<HTMLButtonElement>('[data-slide-dot]'));
     const count = hero.querySelector<HTMLElement>('[data-slide-count]');
-    const interval = Number(hero.dataset.interval) || 3000;
+    const interval = Number(hero.dataset.interval) || 6000;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let current = 0;
     let timer: number | undefined;
     let visible = true;
     let held = false;
-    let startX: number | null = null;
+    let touch: { x: number; y: number; at: number } | null = null;
 
     const show = (next: number) => {
       const prev = current;
@@ -180,17 +180,27 @@ const pad = (n: number) => bnDigits(String(n).padStart(2, '0'));
     // Hold while someone is reading or using a link, so the text does not move away.
     const copyAreas = hero.querySelectorAll<HTMLElement>('.hh__text, .hh__bar');
     copyAreas.forEach((el) => {
-      el.addEventListener('mouseenter', () => { held = true; play(); });
-      el.addEventListener('mouseleave', () => { held = false; play(); });
+      // Only a real mouse: a tap also reports "enter" but never "leave", which froze the slides.
+      el.addEventListener('pointerenter', (event) => { if (event.pointerType === 'mouse') { held = true; play(); } });
+      el.addEventListener('pointerleave', (event) => { if (event.pointerType === 'mouse') { held = false; play(); } });
     });
     hero.addEventListener('focusin', () => { held = true; play(); });
     hero.addEventListener('focusout', () => window.requestAnimationFrame(() => { held = hero.contains(document.activeElement); play(); }));
-    hero.addEventListener('touchstart', (event) => { startX = event.touches[0]?.clientX ?? null; }, { passive: true });
+    // A swipe counts by distance or by speed, so a short flick is enough. Scrolling
+    // the page (mostly up or down) and pinching with two fingers do not turn the slide.
+    hero.addEventListener('touchstart', (event) => {
+      const t = event.touches[0];
+      touch = t && event.touches.length === 1 ? { x: t.clientX, y: t.clientY, at: event.timeStamp } : null;
+    }, { passive: true });
     hero.addEventListener('touchend', (event) => {
-      if (startX === null) return;
-      const delta = (event.changedTouches[0]?.clientX ?? startX) - startX;
-      startX = null;
-      if (Math.abs(delta) >= 45) go(current + (delta < 0 ? 1 : -1));
+      const t = event.changedTouches[0];
+      if (!touch || !t) return;
+      const dx = t.clientX - touch.x;
+      const dy = t.clientY - touch.y;
+      const speed = Math.abs(dx) / Math.max(1, event.timeStamp - touch.at);
+      touch = null;
+      if (Math.abs(dx) <= Math.abs(dy)) return;
+      if (Math.abs(dx) >= 45 || (Math.abs(dx) >= 15 && speed > 0.3)) go(current + (dx < 0 ? 1 : -1));
     }, { passive: true });
     document.addEventListener('visibilitychange', play);
     reducedMotion.addEventListener('change', play);
@@ -204,7 +214,6 @@ const pad = (n: number) => bnDigits(String(n).padStart(2, '0'));
 
 <style>
   .hh {
-    --hh-ease: cubic-bezier(0.22, 1, 0.36, 1);
     position: relative;
     isolation: isolate;
     overflow: hidden;
@@ -225,13 +234,13 @@ const pad = (n: number) => bnDigits(String(n).padStart(2, '0'));
     opacity: 0;
     visibility: hidden;
     z-index: 0;
-    transition: opacity 1.1s var(--hh-ease), visibility 0s linear 1.1s;
+    transition: opacity 0.7s var(--ease-out), visibility 0s linear 0.7s;
   }
   .hh__slide.is-active {
     opacity: 1;
     visibility: visible;
     z-index: 1;
-    transition: opacity 1.1s var(--hh-ease), visibility 0s;
+    transition: opacity 0.7s var(--ease-out), visibility 0s;
   }
   .hh__media {
     position: absolute;
@@ -244,12 +253,12 @@ const pad = (n: number) => bnDigits(String(n).padStart(2, '0'));
     height: 100%;
     object-fit: cover;
     object-position: right center;
-    transform: scale(1.08);
-    transition: transform 1.4s var(--hh-ease);
+    transform: scale(1.05);
+    transition: transform 0s linear 0.7s;
   }
   .hh__slide.is-active .hh__media img {
     transform: scale(1);
-    transition: transform calc(var(--hh-interval) + 1.4s) ease-out;
+    transition: transform calc(var(--hh-interval) + 0.7s) linear;
   }
   /* Keeps the text readable when the photo is cropped on very wide screens. */
   .hh__media::after {
@@ -263,7 +272,8 @@ const pad = (n: number) => bnDigits(String(n).padStart(2, '0'));
 
   /* Copy */
   .hh__copy {
-    padding-block: var(--space-12) calc(var(--space-16) + var(--space-4));
+    /* Room below for the dots and arrows, so they never touch the buttons. */
+    padding-block: var(--space-8) calc(var(--space-20) + var(--space-10));
   }
   .hh__text {
     max-width: min(36rem, 46%);
@@ -339,22 +349,18 @@ const pad = (n: number) => bnDigits(String(n).padStart(2, '0'));
   /* Text animation: every piece rises into place one after another. */
   .hh__rise {
     opacity: 0;
-    transform: translateY(26px);
-    filter: blur(6px);
-    transition: opacity 0.4s ease, transform 0.4s ease, filter 0.4s ease;
+    transform: translateY(14px);
+    transition: opacity 0.2s ease, transform 0s linear 0.7s;
   }
   .hh__line .hh__rise {
     transform: translateY(105%);
-    filter: none;
   }
   .hh__slide.is-active .hh__rise {
     opacity: 1;
     transform: none;
-    filter: none;
     transition:
-      opacity 0.8s var(--hh-ease) calc(0.25s + var(--d) * 0.11s),
-      transform 0.9s var(--hh-ease) calc(0.25s + var(--d) * 0.11s),
-      filter 0.8s var(--hh-ease) calc(0.25s + var(--d) * 0.11s);
+      opacity 0.5s var(--ease-out) calc(0.1s + var(--d) * 0.05s),
+      transform 0.6s var(--ease-out) calc(0.1s + var(--d) * 0.05s);
   }
 
   /* Controls */
@@ -421,7 +427,6 @@ const pad = (n: number) => bnDigits(String(n).padStart(2, '0'));
   .hh__arrows {
     display: flex;
     gap: var(--space-2);
-    margin-inline-start: auto;
   }
   .hh__arrow {
     display: grid;
@@ -436,7 +441,10 @@ const pad = (n: number) => bnDigits(String(n).padStart(2, '0'));
     font-size: 1.7rem;
     line-height: 1;
     cursor: pointer;
-    transition: background 0.2s ease, border-color 0.2s ease;
+    transition:
+      transform var(--dur-press) var(--ease-out),
+      background-color var(--dur-fast) ease,
+      border-color var(--dur-fast) ease;
   }
   .hh__arrow span { margin-top: -3px; }
   .hh__arrow:hover,
@@ -511,15 +519,13 @@ const pad = (n: number) => bnDigits(String(n).padStart(2, '0'));
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .hh__slide,
-    .hh__slide.is-active,
     .hh__media img,
     .hh__slide.is-active .hh__media img,
     .hh__rise,
+    .hh__line .hh__rise,
     .hh__slide.is-active .hh__rise {
       transition: none;
       transform: none;
-      filter: none;
     }
   }
 </style>

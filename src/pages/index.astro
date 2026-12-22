@@ -152,19 +152,19 @@ Astro.response.headers.set('Cache-Control', error ? 'no-store' : 'public, max-ag
     <div class="container contact">
       <SectionHead eyebrow="যোগাযোগ" title="আমাদের সাথে যোগাযোগ" />
       <div class="contact__grid">
-        <a class="contact__card" href={`tel:${SITE.phone.tel}`} data-reveal>
+        <a class="contact__card lift" href={`tel:${SITE.phone.tel}`} data-reveal>
           <Icon name="phone" size={26} />
           <strong>ফোন করুন</strong>
           <span>{bnDigits(SITE.phone.display)}</span>
           <small>{SITE.officeHours}</small>
         </a>
-        <a class="contact__card" href={whatsappUrl()} rel="noopener" data-reveal>
+        <a class="contact__card lift" href={whatsappUrl()} rel="noopener" data-reveal>
           <Icon name="whatsapp" size={26} />
           <strong>WhatsApp</strong>
           <span>{bnDigits(SITE.phone.display)}</span>
           <small>প্রশ্ন বা ফিডব্যাক পাঠান</small>
         </a>
-        <a class="contact__card" href={SITE.mapUrl} rel="noopener" data-reveal>
+        <a class="contact__card lift" href={SITE.mapUrl} rel="noopener" data-reveal>
           <Icon name="pin" size={26} />
           <strong>আমাদের অবস্থান</strong>
           <span>{SITE.address}</span>
@@ -211,7 +211,8 @@ Astro.response.headers.set('Cache-Control', error ? 'no-store' : 'public, max-ag
     width: max-content;
     animation: ticker 40s linear infinite;
   }
-  .notices__track:hover ul {
+  .notices__track:hover ul,
+  .notices__track:focus-within ul {
     animation-play-state: paused;
   }
   @keyframes ticker {
@@ -407,6 +408,12 @@ Astro.response.headers.set('Cache-Control', error ? 'no-store' : 'public, max-ag
     color: var(--color-text);
     text-decoration: none;
     font-weight: 600;
+    transition:
+      transform var(--dur-press) var(--ease-out),
+      border-color var(--dur-fast) ease;
+  }
+  .give__funds a:active {
+    transform: scale(0.985);
   }
   .give__funds a:hover {
     border-color: var(--green-700);
@@ -434,10 +441,6 @@ Astro.response.headers.set('Cache-Control', error ? 'no-store' : 'public, max-ag
     border: 1px solid var(--color-line);
     color: var(--color-text);
     text-decoration: none;
-    transition: transform 0.25s var(--ease);
-  }
-  .contact__card:hover {
-    transform: translateY(-3px);
   }
   .contact__card :global(svg) {
     color: var(--green-700);

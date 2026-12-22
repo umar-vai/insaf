@@ -61,7 +61,7 @@ const jsonLd = JSON.stringify({
     </div>
 
     <aside class="art__cta on-dark">
-      <p class="art__kufi arabic" lang="ar">تمرين</p>
+      <p class="art__kufi arabic" lang="ar">{SITE.nameAr}</p>
       <div>
         <h2>আপনার সন্তানের ভর্তি নিশ্চিত করুন</h2>
         <p class="muted">অনলাইনে ভর্তির আবেদন করুন অথবা অফিসে যোগাযোগ করুন।</p>
@@ -81,11 +81,12 @@ const jsonLd = JSON.stringify({
 </Base>
 
 <script>
+  import { answerOn } from '../../scripts/copied';
   document.querySelector<HTMLButtonElement>('[data-copy]')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget as HTMLButtonElement;
     try {
       await navigator.clipboard.writeText(btn.dataset.copy!);
-      btn.querySelector('span')!.textContent = 'কপি হয়েছে';
+      answerOn(btn.querySelector('span')!, 'কপি হয়েছে');
     } catch {
       prompt('লিংকটি কপি করুন', btn.dataset.copy);
     }
@@ -210,13 +211,21 @@ const jsonLd = JSON.stringify({
     color: var(--color-primary);
     font: inherit;
     cursor: pointer;
-    transition: background-color 0.2s, color 0.2s, transform 0.2s;
+    transition:
+      transform var(--dur-press) var(--ease-out),
+      background-color var(--dur-fast) ease,
+      color var(--dur-fast) ease;
   }
-  .art__share a:hover,
-  .art__share button:hover {
-    background: var(--color-primary);
-    color: var(--color-primary-ink);
-    transform: translateY(-2px);
+  @media (hover: hover) and (pointer: fine) {
+    .art__share a:hover,
+    .art__share button:hover {
+      background: var(--color-primary);
+      color: var(--color-primary-ink);
+    }
+  }
+  .art__share a:active,
+  .art__share button:active {
+    transform: scale(0.95);
   }
   .art__cta {
     position: relative;
@@ -245,7 +254,8 @@ const jsonLd = JSON.stringify({
     bottom: -30px;
     margin: 0;
     font-family: var(--font-kufi);
-    font-size: 7rem;
+    font-size: 5rem;
+    white-space: nowrap;
     color: rgb(255 255 255 / 0.05);
     pointer-events: none;
   }
