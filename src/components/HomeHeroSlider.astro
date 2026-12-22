@@ -6,7 +6,7 @@ import { bnDigits } from '../lib/format';
 // Full width home hero. Each slide has a wide photo (desktop, laptop, tablet
 // landscape) and a tall photo (phone, tablet portrait). Both photos leave a
 // green area for the text: on the left when wide, on top when tall.
-const AUTOPLAY_MS = 3000;
+const AUTOPLAY_MS = 6000;
 
 const slides = [
   {
@@ -133,7 +133,7 @@ const pad = (n: number) => bnDigits(String(n).padStart(2, '0'));
     const slides = Array.from(hero.querySelectorAll<HTMLElement>('[data-slide]'));
     const dots = Array.from(hero.querySelectorAll<HTMLButtonElement>('[data-slide-dot]'));
     const count = hero.querySelector<HTMLElement>('[data-slide-count]');
-    const interval = Number(hero.dataset.interval) || 3000;
+    const interval = Number(hero.dataset.interval) || 6000;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let current = 0;
     let timer: number | undefined;
