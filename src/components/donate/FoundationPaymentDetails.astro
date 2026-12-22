@@ -107,6 +107,7 @@ const mfsGroups = ['bKash', 'Nagad', 'CellFin'].map((provider) => ({
 </section>
 
 <script>
+  import { answerOn } from '../../scripts/copied';
   document.querySelectorAll<HTMLElement>('[role="tablist"]').forEach((list) => {
     const tabs = Array.from(list.querySelectorAll<HTMLButtonElement>(':scope > [role="tab"]'));
     const select = (tab: HTMLButtonElement, focus = false) => {
@@ -138,9 +139,7 @@ const mfsGroups = ['bKash', 'Nagad', 'CellFin'].map((provider) => ({
       if (!value) return;
       try {
         await navigator.clipboard.writeText(value);
-        const label = button.textContent;
-        button.textContent = 'কপি হয়েছে ✓';
-        window.setTimeout(() => { button.textContent = label; }, 1800);
+        answerOn(button, 'কপি হয়েছে ✓');
       } catch {
         button.textContent = value;
       }

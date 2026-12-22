@@ -1,7 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
-import { whatsappUrl } from '../lib/site';
+import { SITE, whatsappUrl } from '../lib/site';
 
 Astro.response.status = 404;
 ---
@@ -10,12 +10,12 @@ Astro.response.status = 404;
   <meta slot="head" name="robots" content="noindex" />
   <section class="nf">
     <div class="nf__card">
-      <p class="nf__kufi arabic" lang="ar">تمرين</p>
+      <p class="nf__kufi arabic" lang="ar">{SITE.nameAr}</p>
       <h1>পেজটি পাওয়া যায়নি</h1>
       <p class="muted">যে পেজটি খুঁজছেন সেটি সরানো হয়েছে অথবা ঠিকানায় ভুল আছে।</p>
       <div class="nf__actions">
         <a class="button" href="/">হোমপেজে যান <Icon name="arrow" /></a>
-        <a class="button button--ghost" href="/account/courses">আমার কোর্স</a>
+        <a class="button button--ghost" href="/account">আমার অ্যাকাউন্ট</a>
       </div>
       <p class="nf__help">
         সমস্যা থাকলে <a href={whatsappUrl(`আসসালামু আলাইকুম, মাদরাসাতুল ইনসাফের সাইটে একটি পেজ খুলছে না: ${Astro.url.pathname}`)} rel="noopener">WhatsApp এ জানান</a>
@@ -42,7 +42,7 @@ Astro.response.status = 404;
     text-align: center;
   }
   .nf__kufi {
-    margin: 0;
+    margin: 0 0 var(--space-4);
     font-family: var(--font-kufi);
     font-size: 2.4rem;
     line-height: 1.3;

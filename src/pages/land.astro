@@ -648,6 +648,32 @@ const FAQ = [
     z-index: 40;
     box-shadow: var(--shadow-lg);
     min-height: 54px;
+    transition:
+      transform 250ms var(--ease-out),
+      opacity 250ms var(--ease-out);
+  }
+  .sticky-cta:active {
+    transition-duration: var(--dur-press);
+  }
+  .sticky-cta[hidden] {
+    opacity: 0;
+    transform: translateY(40%);
+    pointer-events: none;
+    transition:
+      transform var(--dur-fast) var(--ease-out),
+      opacity var(--dur-fast) var(--ease-out),
+      display var(--dur-fast) allow-discrete;
+  }
+  @starting-style {
+    .sticky-cta:not([hidden]) {
+      opacity: 0;
+      transform: translateY(40%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sticky-cta[hidden] {
+      transform: none;
+    }
   }
   @media (min-width: 960px) {
     .sticky-cta {

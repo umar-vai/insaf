@@ -90,7 +90,15 @@ const left = goalMinor ? Math.max(0, goalMinor - raisedMinor) : 0;
     border-radius: inherit;
     background: linear-gradient(90deg, var(--green-700), var(--green-600) 60%, var(--gold-300));
     transform-origin: left;
-    animation: grow 1.4s var(--ease) both;
+    animation: grow 0.9s var(--ease-out) both;
+  }
+  /* Base.astro adds is-seen when the bar comes into view. */
+  :global(.js) .fp__bar:not(:global(.is-seen)) span {
+    animation-play-state: paused;
+  }
+  /* The office sees these all day; there the bar is simply full. */
+  :global(.ui) .fp__bar span {
+    animation: none;
   }
   @keyframes grow {
     from {

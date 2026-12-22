@@ -147,7 +147,12 @@ const { foundationTheme = false } = Astro.props;
     height: 42px;
     border-radius: 50%;
     border: 1px solid rgb(255 255 255 / 0.18);
-    transition: background 0.2s;
+    transition:
+      transform var(--dur-press) var(--ease-out),
+      background-color var(--dur-fast) ease;
+  }
+  .social a:active {
+    transform: scale(0.95);
   }
   .social a:hover {
     background: rgb(255 255 255 / 0.08);

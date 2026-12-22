@@ -107,6 +107,32 @@ const { corner = false } = Astro.props;
     border: 1px solid var(--color-line);
     background: var(--color-surface);
     box-shadow: var(--shadow-lg);
+    /* Grows out of the Aa button, leaves a little faster than it came. */
+    transform-origin: bottom right;
+    transition:
+      transform var(--dur) var(--ease-out),
+      opacity var(--dur) var(--ease-out);
+  }
+  .tf__panel[hidden] {
+    opacity: 0;
+    transform: scale(0.96);
+    pointer-events: none;
+    transition:
+      transform 120ms var(--ease-out),
+      opacity 120ms var(--ease-out),
+      display 120ms allow-discrete;
+  }
+  @starting-style {
+    .tf__panel:not([hidden]) {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tf__panel[hidden],
+    .tf__panel {
+      transform: none;
+    }
   }
   .tf__title {
     margin: 0;

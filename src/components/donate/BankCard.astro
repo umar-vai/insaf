@@ -21,12 +21,13 @@ import { bnDigits } from '../../lib/format';
 </div>
 
 <script>
+  import { answerOn } from '../../scripts/copied';
   document.querySelectorAll<HTMLButtonElement>('[data-copy-button]').forEach((b) =>
     b.addEventListener('click', async () => {
       const text = b.closest('.bank')?.querySelector('[data-copy]')?.textContent ?? '';
       try {
         await navigator.clipboard.writeText(text);
-        b.textContent = 'কপি হয়েছে ✓';
+        answerOn(b, 'কপি হয়েছে ✓');
       } catch {
         b.textContent = text;
       }

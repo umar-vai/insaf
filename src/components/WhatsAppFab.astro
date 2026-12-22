@@ -26,10 +26,15 @@ const { message = 'আসসালামু আলাইকুম, মাদর�
     background: #25d366;
     color: #fff;
     box-shadow: 0 10px 28px -6px rgb(4 38 26 / 0.45);
-    transition: transform 0.25s var(--ease);
+    transition: transform var(--dur-press) var(--ease-out);
   }
-  .fab:hover {
-    transform: scale(1.06);
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .fab:hover {
+      transform: scale(1.05);
+    }
+  }
+  .fab:active {
+    transform: scale(0.95);
   }
   .fab::after {
     content: '';
@@ -37,7 +42,8 @@ const { message = 'আসসালামু আলাইকুম, মাদর�
     inset: 0;
     border-radius: 50%;
     border: 2px solid #25d366;
-    animation: ring 2.6s ease-out infinite;
+    /* Two rings after the page settles, then quiet: it must not pull at the eye all day. */
+    animation: ring 1.8s var(--ease-out) 1.5s 2 both;
   }
   @keyframes ring {
     from {

@@ -103,7 +103,17 @@
   --container: 1200px;
   --gutter: 16px;
   --header-h: 72px;
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Motion. Things that arrive or answer a touch use ease-out, things already on
+     screen that move use ease-in-out, side drawers use ease-drawer; plain colour
+     changes use the browser's own ease. Everyday controls stay under 300ms. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 160ms;
+  --dur-fast: 150ms;
+  --dur: 200ms;
+  --dur-drawer: 300ms;
 
   /* Eight point star lattice, drawn once and tiled. Light lines for dark
      sections, green lines for light sections. */

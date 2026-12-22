@@ -644,6 +644,19 @@ const problem = Astro.url.searchParams.get('error');
         inset: 0;
         background: rgb(4 38 26 / 0.5);
         z-index: 25;
+        transition: opacity var(--dur-drawer) ease;
+      }
+      .scrim[hidden] {
+        opacity: 0;
+        pointer-events: none;
+        transition:
+          opacity var(--dur) ease,
+          display var(--dur) allow-discrete;
+      }
+      @starting-style {
+        .scrim:not([hidden]) {
+          opacity: 0;
+        }
       }
       @media (max-width: 900px) {
         .top {
@@ -673,16 +686,27 @@ const problem = Astro.url.searchParams.get('error');
         }
         .side {
           transform: translateX(-100%);
-          transition: transform 0.25s var(--ease);
+          /* Hidden too, so Tab does not walk through a closed menu. */
+          visibility: hidden;
+          transition:
+            transform var(--dur) var(--ease-drawer),
+            visibility var(--dur);
         }
         .side[data-open] {
           transform: none;
+          visibility: visible;
+          transition-duration: var(--dur-drawer), 0s;
         }
         .main {
           margin-left: 0;
         }
       }
-          @media print {
+      @media (max-width: 900px) and (prefers-reduced-motion: reduce) {
+        .side {
+          transition: none;
+        }
+      }
+      @media print {
         .side,
         .top,
         .scrim,

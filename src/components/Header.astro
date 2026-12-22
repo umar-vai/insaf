@@ -71,8 +71,8 @@ const current = (href: string) => (path === href || path.startsWith(`${href}/`) 
     isolation: isolate;
     border-bottom: 1px solid transparent;
     transition:
-      border-color 0.25s,
-      box-shadow 0.25s;
+      border-color var(--dur) ease,
+      box-shadow var(--dur) ease;
   }
   /* The blur lives on a layer behind the header. On the header itself it
      would trap the fixed phone menu inside the header's box. */
@@ -120,7 +120,7 @@ const current = (href: string) => (path === href || path.startsWith(`${href}/`) 
     text-decoration: none;
     font: 550 var(--text-sm) / 1.4 var(--font-display);
     border-radius: var(--radius-sm);
-    transition: color 0.2s;
+    transition: color var(--dur-fast) ease;
   }
   .nav a:not(.button)::after {
     content: '';
@@ -132,7 +132,7 @@ const current = (href: string) => (path === href || path.startsWith(`${href}/`) 
     border-radius: 2px;
     background: var(--color-accent);
     transform: scaleX(0);
-    transition: transform 0.3s var(--ease);
+    transition: transform var(--dur) var(--ease-out);
   }
   .nav a:not(.button):hover,
   .nav a[aria-current='page'] {
@@ -195,14 +195,18 @@ const current = (href: string) => (path === href || path.startsWith(`${href}/`) 
       opacity: 0;
       transform: translateY(-8px);
       transition:
-        opacity 0.25s var(--ease),
-        transform 0.25s var(--ease),
-        visibility 0.25s;
+        opacity var(--dur-fast) var(--ease-out),
+        transform var(--dur-fast) var(--ease-out),
+        visibility var(--dur-fast);
     }
     .header[data-open] .nav {
       visibility: visible;
       opacity: 1;
       transform: none;
+      transition-duration: 250ms;
+    }
+    .nav a:not(.button):active {
+      background: var(--color-tint);
     }
     .header[data-open] :global(.menu-open) {
       display: none;
@@ -233,6 +237,12 @@ const current = (href: string) => (path === href || path.startsWith(`${href}/`) 
       min-height: 54px;
       font-size: var(--text-base);
       border-radius: 999px;
+    }
+  }
+
+  @media (max-width: 960px) and (prefers-reduced-motion: reduce) {
+    .nav {
+      transform: none;
     }
   }
 

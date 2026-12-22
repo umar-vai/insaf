@@ -307,7 +307,7 @@ body.foundation-theme {
   .foundation-theme .foundation-family__card,
   .foundation-theme .foundation-founder__copy,
   .foundation-theme .why__card,
-  .foundation-theme .story > [data-reveal]:not(.story__img),
+  .foundation-theme .story > :not(.story__img),
   .foundation-theme .members > div:first-child,
   .foundation-theme .timeline li,
   .foundation-theme .final > div:first-child,

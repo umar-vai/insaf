@@ -121,6 +121,18 @@ img {
 button {
   font: inherit;
 }
+/* Every plain button answers a press. Zero specificity, so a component's own
+   transition or transform always wins. */
+:where(button, [role='tab']) {
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+:where(button, [role='tab']):where(:active:not(:disabled)) {
+  transform: scale(0.97);
+}
 
 :focus-visible {
   outline: 3px solid var(--color-focus);
@@ -192,14 +204,18 @@ button {
   cursor: pointer;
   white-space: nowrap;
   transition:
-    background-color 0.2s var(--ease),
-    transform 0.2s var(--ease),
-    box-shadow 0.2s var(--ease);
+    background-color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease,
+    transform var(--dur-press) var(--ease-out);
 }
-.button:hover {
-  background: var(--color-primary-strong);
-  transform: translateY(-1px);
-  box-shadow: var(--shadow);
+@media (hover: hover) and (pointer: fine) {
+  .button:hover {
+    background: var(--color-primary-strong);
+    box-shadow: var(--shadow);
+  }
+}
+.button:active {
+  transform: scale(0.97);
 }
 .button:disabled {
   opacity: 0.45;
@@ -215,30 +231,38 @@ button {
   background: var(--leaf-500);
   color: var(--green-950);
 }
-.button--leaf:hover {
-  background: var(--leaf-400);
+@media (hover: hover) and (pointer: fine) {
+  .button--leaf:hover {
+    background: var(--leaf-400);
+  }
 }
 .button--gold {
   background: var(--gold-300);
   color: var(--green-950);
 }
-.button--gold:hover {
-  background: #edd08f;
+@media (hover: hover) and (pointer: fine) {
+  .button--gold:hover {
+    background: #edd08f;
+  }
 }
 .button--ghost {
   background: transparent;
   color: var(--color-primary);
   border-color: currentColor;
 }
-.button--ghost:hover {
-  background: var(--color-tint);
+@media (hover: hover) and (pointer: fine) {
+  .button--ghost:hover {
+    background: var(--color-tint);
+  }
 }
 .on-dark .button--ghost {
   color: var(--color-on-dark);
   border-color: rgb(255 255 255 / 0.35);
 }
-.on-dark .button--ghost:hover {
-  background: rgb(255 255 255 / 0.08);
+@media (hover: hover) and (pointer: fine) {
+  .on-dark .button--ghost:hover {
+    background: rgb(255 255 255 / 0.08);
+  }
 }
 .button--block {
   width: 100%;
@@ -282,26 +306,76 @@ button {
   }
 }
 
-/* Scroll reveal; content stays visible without JavaScript. */
+/* A whole card that is one link: lifts a little under a mouse, gives a little
+   under a finger. Add the class; do not repeat these rules in a page. */
+.lift {
+  transition:
+    transform var(--dur) var(--ease-out),
+    box-shadow var(--dur) ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  /* The tag makes it stronger than a card's own resting shadow. */
+  :is(a, article).lift:hover {
+    box-shadow: var(--shadow-lg);
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .lift:hover {
+    transform: translateY(-3px);
+  }
+}
+.lift:active {
+  transform: scale(0.985);
+  transition-duration: var(--dur-press);
+}
+
+/* Questions open and close smoothly where the browser can animate to auto height;
+   elsewhere they simply open. */
+@supports (interpolate-size: allow-keywords) {
+  .faq details {
+    interpolate-size: allow-keywords;
+  }
+  .faq details::details-content {
+    height: 0;
+    opacity: 0;
+    overflow: clip;
+    transition:
+      height var(--dur) var(--ease-out),
+      opacity var(--dur-fast) ease,
+      content-visibility var(--dur) allow-discrete;
+  }
+  .faq details[open]::details-content {
+    height: auto;
+    opacity: 1;
+    transition-duration: 250ms, var(--dur), 250ms;
+  }
+}
+
+/* Scroll reveal; content stays visible without JavaScript. Cards in a row arrive
+   one after another (Base.astro sets the delay). Once shown, Base.astro takes the
+   attribute off, so this slow transition never delays the card's own hover. */
 .js [data-reveal] {
   opacity: 0;
-  transform: translateY(18px);
+  transform: translateY(12px);
   transition:
-    opacity 0.7s var(--ease),
-    transform 0.7s var(--ease);
+    opacity 0.5s var(--ease-out) var(--reveal-delay, 0s),
+    transform 0.5s var(--ease-out) var(--reveal-delay, 0s);
 }
 .js [data-reveal].is-visible {
   opacity: 1;
   transform: none;
 }
+/* Reduced motion: nothing travels, soft fades stay. */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
   .js [data-reveal] {
-    opacity: 1;
     transform: none;
-    transition: none;
+    transition: opacity var(--dur) ease;
+  }
+  .faq details::details-content {
+    transition: none !important;
   }
   *,
   *::before,
@@ -364,54 +438,6 @@ button {
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 
-/* Cards in a row arrive one after another; Base.astro sets the delay. */
-.js [data-reveal] {
-  transition-delay: var(--reveal-delay, 0s);
-}
-
-/* A light sweeps across buttons on hover. */
-.button {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-}
-.button::after {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 -60%;
-  width: 45%;
-  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.35), transparent);
-  transform: skewX(-20deg);
-  pointer-events: none;
-  z-index: -1;
-}
-.button:hover::after {
-  animation: shine 0.8s var(--ease);
-}
-@keyframes shine {
-  to {
-    left: 120%;
-  }
-}
-
-/* Arabic verses catch a slow gold shimmer. */
-.shimmer {
-  background: linear-gradient(100deg, var(--gold-300) 0%, var(--gold-300) 40%, #fff6dc 50%, var(--gold-300) 60%, var(--gold-300) 100%);
-  background-size: 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: shimmer 6s ease-in-out infinite;
-}
-@keyframes shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: 0 0;
-  }
-}
-
 /* Reading progress along the top of the page. */
 .progress {
   position: fixed;
@@ -420,6 +446,6 @@ button {
   height: 3px;
   background: linear-gradient(90deg, var(--leaf-500), var(--gold-300));
   transform-origin: 0 50%;
-  transform: scaleX(var(--p, 0));
+  transform: scaleX(0);
   pointer-events: none;
 }

@@ -142,8 +142,14 @@ const custom = amount !== undefined && !amounts.includes(amount);
       }),
     );
     update();
+    const btn = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    // Coming back from the payment page with the browser's back button: the form works again.
+    window.addEventListener('pageshow', (e) => {
+      if (!e.persisted) return;
+      btn.disabled = false;
+      update();
+    });
     form.addEventListener('submit', () => {
-      const btn = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
       setTimeout(() => (btn.disabled = true), 0);
       label.textContent = 'পেমেন্ট পেজ খোলা হচ্ছে…';
       (window as unknown as { fbq?: (...a: unknown[]) => void }).fbq?.('track', 'InitiateCheckout');
@@ -236,9 +242,13 @@ const custom = amount !== undefined && !amounts.includes(amount);
     cursor: pointer;
     background: var(--ivory);
     transition:
-      background 0.2s,
-      border-color 0.2s,
-      color 0.2s;
+      transform var(--dur-press) var(--ease-out),
+      background-color var(--dur-fast) ease,
+      border-color var(--dur-fast) ease,
+      color var(--dur-fast) ease;
+  }
+  .df__chip:active span {
+    transform: scale(0.96);
   }
   .df__chip input:checked + span {
     background: var(--green-700);

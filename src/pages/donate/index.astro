@@ -33,7 +33,7 @@ Astro.response.headers.set('Cache-Control', error ? 'no-store' : 'public, max-ag
         <div class="funds">
           {
             funds.map((f) => (
-              <a class:list={['fund', f.slug === LAND.fund && 'fund--feature']} href={f.slug === LAND.fund ? '/land' : `/donate/${f.slug}`} data-reveal>
+              <a class:list={['fund lift', f.slug === LAND.fund && 'fund--feature']} href={f.slug === LAND.fund ? '/land' : `/donate/${f.slug}`} data-reveal>
                 {f.coverKey && <img src={mediaUrl(f.coverKey)} alt="" loading="lazy" />}
                 <div class="fund__body">
                   <h3>{f.title}</h3>
@@ -127,13 +127,6 @@ Astro.response.headers.set('Cache-Control', error ? 'no-store' : 'public, max-ag
     color: inherit;
     text-decoration: none;
     overflow: hidden;
-    transition:
-      transform 0.25s var(--ease),
-      box-shadow 0.25s var(--ease);
-  }
-  .fund:hover {
-    transform: translateY(-3px);
-    box-shadow: var(--shadow);
   }
   .fund--feature {
     grid-column: 1 / -1;

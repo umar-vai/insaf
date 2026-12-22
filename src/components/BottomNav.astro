@@ -60,6 +60,11 @@ const items = [
       text-decoration: none;
       font: 550 0.75rem / 1.2 var(--font-display);
       -webkit-tap-highlight-color: transparent;
+      transition: transform var(--dur-press) var(--ease-out);
+    }
+    .bnav__item:active {
+      transform: scale(0.94);
+      color: var(--color-primary);
     }
     .bnav__item[aria-current='page'] {
       color: var(--color-primary);
