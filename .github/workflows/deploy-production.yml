@@ -206,3 +206,4 @@ jobs:
 # Release donor CRM and accounting controls (migration 0009)
 # Release date range picker and madrasa overview (no migration)
 # Release hifz sabak book, monthly report and hifz syllabus (migration 0013)
+# Release hifz results, divisions and yearly report (no migration)

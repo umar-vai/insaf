@@ -1,0 +1,295 @@
+---
+// A hifz student's results and yearly report, laid out like the madrasa's
+// printed report book: one result table per term (subjects, full marks, pass
+// marks, marks obtained, division, roll) with blank signature lines for print,
+// then the yearly report. Teacher and office write the yearly assessment
+// (action "year"); guardians only read.
+import Icon from './Icon.astro';
+import { DIVISION_BN, type DivisionLimits, type HifzYear, type TermResult, type YearReport } from '../server/hifz-results';
+import type { HifzPlace } from '../server/sabak';
+import { dayBn, studentCode } from '../lib/offline';
+import { bnDigits, dateBn } from '../lib/format';
+
+interface Props {
+  place: HifzPlace;
+  years: HifzYear[];
+  year: HifzYear;
+  terms: TermResult[];
+  report: YearReport;
+  limits: DivisionLimits;
+  editable: boolean;
+  yearHref: (key: string) => string;
+  bookHref: string;
+}
+const { place, years, year, terms, report, limits, editable, yearHref, bookHref } = Astro.props;
+const t = report.total;
+const paras = (p: number[]) => (p.length ? `${bnDigits(p.length)}টি (${p.map(bnDigits).join(', ')})` : '·');
+const sum = (k: 'sabakPages' | 'amukhtaPages') => report.periods.reduce((a, p) => a + p[k], 0);
+const allParas = (k: 'sabakParas' | 'amukhtaParas') => [...new Set(report.periods.flatMap((p) => p[k]))].sort((a, b) => a - b);
+// The book has the muhtamim sign only under the annual result.
+const isAnnual = (title: string) => title.includes('বার্ষিক');
+const LEGEND = [
+  ['mumtaz', limits.hifzMumtaz],
+  ['jayyidJiddan', limits.hifzJayyidJiddan],
+  ['jayyid', limits.hifzJayyid],
+  ['maqbul', limits.hifzMaqbul],
+] as const;
+---
+
+<section class="year">
+  <header class="card year__head">
+    <div>
+      <p class="muted">পরীক্ষার ফলাফল ও বাৎসরিক রিপোর্ট</p>
+      <h2>{place.name} <span class="id">{studentCode(place.studentNo)}</span></h2>
+      <p class="muted">{place.courseTitle} · {place.batchName} · {dayBn(year.from)} থেকে {dayBn(year.to)}</p>
+    </div>
+    <nav class="tools no-print" aria-label="বছর">
+      <a class="button button--ghost button--sm" href={bookHref}><Icon name="book" /> সবকের খাতা</a>
+      {years.length > 1 && years.map((y) => <a class:list={['button button--sm', y.key === year.key ? '' : 'button--ghost']} href={yearHref(y.key)}>{y.label}</a>)}
+      <button type="button" class="button button--ghost button--sm" onclick="window.print()"><Icon name="printer" /> প্রিন্ট</button>
+    </nav>
+  </header>
+
+  <article class="card">
+    <div class="card__head"><h3>ফলাফলের বিভাগসমূহ</h3><small class="muted">মোট নম্বরের শতকরা হিসাবে</small></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>ক্র.</th><th>ফলাফলের বিভাগ</th><th class="num">প্রাপ্ত নম্বর</th></tr></thead>
+        <tbody>
+          {LEGEND.map(([d, pct], i) => (
+            <tr><td>{bnDigits(i + 1)}</td><td><span class="ar" lang="ar">{DIVISION_BN[d].arabic}</span> {DIVISION_BN[d].name} ({DIVISION_BN[d].plain})</td><td class="num">{bnDigits(pct)}% বা বেশি</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </article>
+
+  {terms.length === 0 ? (
+    <p class="card muted">এই বছরে হিফজের কোনো প্রকাশিত ফল নেই। অফিস "ফল ও গ্রেডবুক" থেকে একই নামে (যেমন "১ম সাময়িক পরীক্ষা") হিফজ, তাজবীদ ও মাসায়েলের পরীক্ষা নিয়ে ফল প্রকাশ করলে এখানে আসবে।</p>
+  ) : (
+    terms.map((term) => (
+      <article class="card term">
+        <div class="card__head">
+          <h3>{term.title}: ফলাফল</h3>
+          <small class="muted">{term.firstDate === term.lastDate ? dayBn(term.firstDate) : `${dayBn(term.firstDate)} থেকে ${dayBn(term.lastDate)}`}</small>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>বিষয়</th><th class="num">পূর্ণমান</th><th class="num">পাশ নম্বর</th><th class="num">প্রাপ্ত নম্বর</th><th>পাশের বিভাগ</th><th>পরীক্ষার রোল</th></tr></thead>
+            <tbody>
+              {term.subjects.map((s) => (
+                <tr>
+                  <td>{s.subject || 'বিষয়'}</td>
+                  <td class="num">{bnDigits(s.maxMarks)}</td>
+                  <td class="num">{bnDigits(s.passMarks)}</td>
+                  <td class="num">{s.obtained === null ? 'অনুপস্থিত' : bnDigits(s.obtained)}</td>
+                  <td>{s.obtained !== null && s.obtained >= s.passMarks ? 'উত্তীর্ণ' : <span class="low">{s.obtained === null ? 'অনুপস্থিত' : 'পাশ নম্বরের কম'}</span>}</td>
+                  <td>{term.roll ? bnDigits(term.roll) : ''}</td>
+                </tr>
+              ))}
+              <tr class="total">
+                <th scope="row">মোট</th>
+                <td class="num">{bnDigits(term.maxMarks)}</td>
+                <td></td>
+                <td class="num">{bnDigits(term.obtained)} <small class="muted">({bnDigits(term.percent)}%)</small></td>
+                <td><strong class:list={['division', `division--${term.division}`]}>{DIVISION_BN[term.division].name} ({DIVISION_BN[term.division].plain})</strong></td>
+                <td></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="signs">
+          <span>প্রধান শিক্ষকের স্বাক্ষর<br />তারিখ:</span>
+          <span>নাজেমে তালীমাতের স্বাক্ষর<br />তারিখ:</span>
+          {isAnnual(term.title) && <span>মুহতামিমের স্বাক্ষর<br />তারিখ:</span>}
+        </div>
+      </article>
+    ))
+  )}
+
+  <article class="card report">
+    <div class="card__head"><h3>বাৎসরিক রিপোর্ট</h3><small class="muted">প্রতিদিনের সবকের লেখা থেকে নিজে যোগ হয়েছে</small></div>
+    <div class="grid2">
+      <div class="table-wrap">
+        <table>
+          <caption>পৃষ্ঠা ও পারার হিসেবে নতুন সবকের পরিমাণ</caption>
+          <thead><tr><th>সময়</th><th class="num">পৃষ্ঠা</th><th>পারা</th></tr></thead>
+          <tbody>
+            {report.periods.map((p) => <tr><td>{p.label}<br /><small class="muted">{dayBn(p.from)} থেকে {dayBn(p.to)}</small></td><td class="num">{bnDigits(p.sabakPages)}</td><td>{paras(p.sabakParas)}</td></tr>)}
+            <tr class="total"><th scope="row">মোট</th><td class="num">{bnDigits(sum('sabakPages'))}</td><td>{paras(allParas('sabakParas'))}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <caption>মোট কত পৃষ্ঠা ও পারা আমুখতা শোনানো হয়েছে</caption>
+          <thead><tr><th>সময়</th><th class="num">পৃষ্ঠা</th><th>পারা</th></tr></thead>
+          <tbody>
+            {report.periods.map((p) => <tr><td>{p.label}<br /><small class="muted">{dayBn(p.from)} থেকে {dayBn(p.to)}</small></td><td class="num">{bnDigits(p.amukhtaPages)}</td><td>{paras(p.amukhtaParas)}</td></tr>)}
+            <tr class="total"><th scope="row">মোট</th><td class="num">{bnDigits(sum('amukhtaPages'))}</td><td>{paras(allParas('amukhtaParas'))}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <dl class="totals">
+      <div><dt>মোট লোকমার সংখ্যা</dt><dd>{bnDigits(t.lokma)}</dd></div>
+      <div><dt>দৈনিক তিলাওয়াতকৃত পারার পরিমাণ</dt><dd>{bnDigits(t.tilawatParas)} পারা</dd></div>
+      <div><dt>মোট শবিনা পড়ার পরিমাণ</dt><dd>{report.shabina.length ? `${bnDigits(report.shabina.length)} সপ্তাহ` : '·'}{report.shabina.length > 0 && <small class="muted block">{report.shabina.join('; ')}</small>}</dd></div>
+      <div><dt>মোট উপস্থিতির পরিমাণ</dt><dd>{bnDigits(t.readDays)} দিন</dd></div>
+      <div><dt>মোট অনুপস্থিতির পরিমাণ</dt><dd>{bnDigits(t.absent + t.sick + t.leave)} দিন{t.sick + t.leave > 0 && <small class="muted block">অনুপস্থিত {bnDigits(t.absent)}, অসুস্থ {bnDigits(t.sick)}, ছুটি {bnDigits(t.leave)}</small>}</dd></div>
+    </dl>
+    <div class="assessment">
+      <strong>শ্রেণী শিক্ষকের মূল্যায়ন ও অভিমত</strong>
+      {report.assessment ? (
+        <>
+          <p class="body">{report.assessment}</p>
+          <small class="muted">{report.assessedBy}{report.assessedAt && ` · ${dateBn(report.assessedAt)}`}</small>
+        </>
+      ) : (
+        <p class="muted">এখনো লেখা হয়নি।</p>
+      )}
+    </div>
+    {editable && (
+      <details class="no-print">
+        <summary>{report.assessment ? 'মূল্যায়ন বদলান' : 'বছরের মূল্যায়ন লিখুন'}</summary>
+        <form method="post" class="note-form">
+          <input type="hidden" name="action" value="year" />
+          <label class="field"><span>মূল্যায়ন ও অভিমত</span><textarea name="assessment" rows="4" maxlength="2000">{report.assessment}</textarea></label>
+          <button class="button">সংরক্ষণ</button>
+        </form>
+      </details>
+    )}
+    <div class="signs">
+      <span>শ্রেণী শিক্ষকের স্বাক্ষর<br />তারিখ:</span>
+      <span>মুহতামিমের স্বাক্ষর</span>
+      <span>অভিভাবকের স্বাক্ষর</span>
+    </div>
+  </article>
+</section>
+
+<style>
+  .year {
+    display: grid;
+    gap: var(--space-5);
+  }
+  .year__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+  .year__head h2 {
+    margin-block: var(--space-1);
+  }
+  .year__head p {
+    margin: 0;
+  }
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .ar {
+    font-family: var(--font-arabic, serif);
+  }
+  .total th,
+  .total td {
+    font-weight: 700;
+    background: var(--mint-100);
+  }
+  .low {
+    color: var(--bad-600);
+  }
+  .division--mumtaz,
+  .division--jayyidJiddan {
+    color: var(--green-700);
+  }
+  .division--rasib {
+    color: var(--bad-600);
+  }
+  .grid2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: var(--space-4);
+  }
+  /* The tables here sit inside the card, not edge to edge. */
+  .grid2 .table-wrap {
+    margin: 0 !important;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
+  }
+  caption {
+    padding: var(--space-2) var(--space-3);
+    text-align: left;
+    font-weight: 700;
+  }
+  .term .table-wrap {
+    margin-bottom: 0 !important;
+  }
+  .totals {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: var(--space-3);
+    margin: var(--space-5) 0 0;
+  }
+  .totals div {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--mint-100);
+  }
+  .totals dt {
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+  .totals dd {
+    margin: 0;
+    font-weight: 700;
+  }
+  .block {
+    display: block;
+  }
+  .assessment {
+    margin-top: var(--space-4);
+  }
+  .assessment p {
+    margin: var(--space-1) 0;
+  }
+  .body {
+    white-space: pre-line;
+  }
+  details {
+    margin-top: var(--space-4);
+  }
+  .note-form {
+    display: grid;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+  }
+  .note-form button {
+    justify-self: start;
+  }
+  /* Blank lines to sign by hand on the printed page. */
+  .signs {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-5);
+    margin-top: var(--space-8);
+  }
+  .signs span {
+    min-width: 180px;
+    padding-top: var(--space-2);
+    border-top: 1px dotted var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+  @media print {
+    .no-print {
+      display: none !important;
+    }
+    .term,
+    .report {
+      break-inside: avoid;
+    }
+  }
+</style>

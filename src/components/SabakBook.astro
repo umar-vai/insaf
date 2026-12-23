@@ -18,8 +18,10 @@ interface Props {
   editable: boolean;
   /** Link for another month of the same book. */
   monthHref: (month: string) => string;
+  /** The student's results and yearly report. */
+  yearHref: string;
 }
-const { place, month, weeks, report, current, editable, monthHref } = Astro.props;
+const { place, month, weeks, report, current, editable, monthHref, yearHref } = Astro.props;
 const r = report.summary;
 const paraList = (p: number[]) => (p.length ? `${bnDigits(p.length)}টি পারা (${p.map(bnDigits).join(', ')})` : '');
 const ORDINAL = ['১ম', '২য়', '৩য়', '৪র্থ', '৫ম', '৬ষ্ঠ'];
@@ -46,6 +48,7 @@ const tilawat = (l: SabakLesson) => (l.tilawatFrom ? `${pages(l.tilawatFrom, l.t
       <a class="button button--ghost button--sm" href={monthHref(shift(month, -1))}>আগের মাস</a>
       <strong>{monthBn(month, true)}</strong>
       <a class="button button--ghost button--sm" href={monthHref(shift(month, 1))}>পরের মাস</a>
+      <a class="button button--sm no-print" href={yearHref}><Icon name="chart" /> ফলাফল ও বাৎসরিক রিপোর্ট</a>
       <button type="button" class="button button--ghost button--sm no-print" onclick="window.print()"><Icon name="printer" /> প্রিন্ট</button>
     </nav>
   </header>

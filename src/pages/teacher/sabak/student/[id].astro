@@ -40,7 +40,7 @@ const report = await sabakMonthReport(env.DB, id, month, weeks);
         <p class="crumb"><a href={`/teacher/sabak/${place.batchId}`}>← {place.batchName}, আজকের সবক</a></p>
         {Astro.url.searchParams.has('saved') && <p class="note note--good" role="status">সংরক্ষণ হয়েছে।</p>}
         {Astro.url.searchParams.has('error') && <p class="note note--bad" role="alert">সংরক্ষণ হয়নি।</p>}
-        <SabakBook place={place} month={month} weeks={weeks} report={report} current={current} editable monthHref={(m) => `${here}?month=${m}`} />
+        <SabakBook place={place} month={month} weeks={weeks} report={report} current={current} editable yearHref={`${here}/year`} monthHref={(m) => `${here}?month=${m}`} />
       </div>
     </AccountShell>
   )
