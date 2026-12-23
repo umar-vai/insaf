@@ -2,7 +2,7 @@
 import { env } from 'cloudflare:workers';
 import Admin from '../../../layouts/Admin.astro';
 import Icon from '../../../components/Icon.astro';
-import { localsMayDo } from '../../../server/staff';
+import { localsMayDo, mayOpenPath } from '../../../server/staff';
 import { listTeachers } from '../../../server/office';
 import { getSettings } from '../../../server/settings';
 import { issueBook, lateFine, libraryCounts, listBooks, listLoans, parseBookForm, parseIssueForm, removeBook, returnBook, saveBook } from '../../../server/library';
@@ -13,6 +13,8 @@ const actor = Astro.locals.staff!;
 const full = localsMayDo(Astro.locals, 'academic', 'full');
 const today = todayDhaka();
 const here = '/admin/offline/library';
+const access = { modules: Astro.locals.staffModules ?? [], owner: Astro.locals.staffOwner ?? false, grants: Astro.locals.staffGrants };
+const openStudents = mayOpenPath(access, '/admin/offline/students');
 const s = await getSettings(env.DB);
 
 if (Astro.request.method === 'POST') {
@@ -36,6 +38,7 @@ if (Astro.request.method === 'POST') {
     const waive = form.get('waive') === 'yes';
     if (waive && !full) return back({ ok: false, error: 'full' }, '#loans');
     const r = await returnBook(env.DB, actor, String(form.get('loanId') ?? ''), today, s.libraryFinePerDayTaka, waive);
+    if (r.ok && r.value.fineMinor > 0) return Astro.redirect(`${here}?saved=1&${r.value.charged ? 'fined' : 'unbilled'}=${r.value.fineMinor}#loans`, 303);
     return back(r.ok ? { ok: true } : r, '#loans');
   }
   return back({ ok: false });
@@ -70,6 +73,8 @@ const err = Astro.url.searchParams.get('error');
     <div class="actions"><a class="button button--ghost" href="/admin/offline/settings#library"><Icon name="layers" /> লাইব্রেরির নিয়ম</a></div>
   </header>
   {err && <p class="note note--bad" role="alert">{ERR[err] ?? 'কাজটি করা যায়নি।'}</p>}
+  {Astro.url.searchParams.has('fined') && <p class="note note--good" role="status">বই ফেরত হয়েছে। {taka(Number(Astro.url.searchParams.get('fined')) || 0)} জরিমানা ছাত্রের ফির হিসাবে যোগ হয়েছে।</p>}
+  {Astro.url.searchParams.has('unbilled') && <p class="note note--warn" role="status">বই ফেরত হয়েছে, কিন্তু ছাত্রের কোনো ভর্তি না থাকায় {taka(Number(Astro.url.searchParams.get('unbilled')) || 0)} জরিমানা ফির হিসাবে যোগ করা যায়নি।</p>}
 
   <div class="stats">
     <div class="card"><small class="muted">বই (শিরোনাম)</small><strong>{bnDigits(counts.titles)}</strong></div>
@@ -131,7 +136,7 @@ const err = Astro.url.searchParams.get('error');
           return (
             <tr>
               <td>{l.bookTitle} <small class="muted">#{bnDigits(l.accessionNo)}</small></td>
-              <td>{l.borrowerName} <small class="muted">{l.borrowerKind === 'student' ? studentCode(l.borrowerCode) : 'শিক্ষক'}</small></td>
+              <td>{l.studentId && openStudents ? <a href={`/admin/offline/students/${l.studentId}`}>{l.borrowerName}</a> : l.borrowerName} <small class="muted">{l.borrowerKind === 'student' ? studentCode(l.borrowerCode) : 'শিক্ষক'}</small></td>
               <td>{dayBn(l.issuedOn)}</td>
               <td>{dayBn(l.dueOn)} {l.dueOn < today && <span class="pill pill--late">সময় পার</span>}</td>
               <td>

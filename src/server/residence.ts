@@ -1,10 +1,28 @@
 import { log } from './admin';
+import { notifyCharge } from './notify';
 import { isYmd, parseTaka } from '../lib/offline';
 import { parseStudentNo } from './offline';
 import { newId, text, wholeNumber, type Result } from './ops-util';
 
 type Room = { id: string; name: string; capacity: number; occupied: number };
 type Stay = { id: string; studentId: string; name: string; studentNo: number; roomName: string; startsOn: string; endsOn: string | null };
+
+/**
+ * Accepted on a resident application, in a class now, and never given a room.
+ * Someone who had a room and left it is not asked for again.
+ */
+export const WAITING_FOR_ROOM = `FROM admission_applications a JOIN offline_students s ON s.id = a.student_id AND s.status = 'active'
+  WHERE a.status = 'accepted' AND a.residence = 'resident'
+    AND EXISTS (SELECT 1 FROM offline_enrollments e WHERE e.student_id = s.id AND e.status = 'active')
+    AND NOT EXISTS (SELECT 1 FROM residential_stays t WHERE t.student_id = s.id)`;
+
+export async function waitingForRoom(db: D1Database) {
+  const { results } = await db
+    .prepare(`SELECT s.id, s.name, s.student_no AS studentNo, a.decided_at AS acceptedAt ${WAITING_FOR_ROOM} ORDER BY a.decided_at, s.student_no LIMIT 100`)
+    .all<{ id: string; name: string; studentNo: number | null; acceptedAt: string | null }>();
+  return results;
+}
+
 export async function residenceView(db: D1Database) {
   const [rooms, stays] = await db.batch([
     db.prepare(`SELECT r.id, r.name, r.capacity,
@@ -75,8 +93,9 @@ export async function billResidence(db: D1Database, actor: string, form: FormDat
     WHERE s.id = ?7 AND substr(s.starts_on, 1, 7) <= ?2 AND (s.ends_on IS NULL OR substr(s.ends_on, 1, 7) >= ?2)
     AND NOT EXISTS (SELECT 1 FROM enrollment_assistance a WHERE a.enrollment_id = e.id AND a.kind = 'zakat' AND a.revoked_at IS NULL)
     AND NOT EXISTS (SELECT 1 FROM offline_charges x WHERE x.source_key = 'residence:' || s.student_id || ':' || ?2 AND x.voided_at IS NULL)
-    ON CONFLICT DO NOTHING RETURNING id`).bind(id, period, amount * 100, due, actor, enrollmentId, stayId).first<{ id: string }>();
+    ON CONFLICT DO NOTHING RETURNING (SELECT student_id FROM offline_enrollments WHERE id = enrollment_id) AS studentId`).bind(id, period, amount * 100, due, actor, enrollmentId, stayId).first<{ studentId: string }>();
   if (!row) return { ok: false, error: 'bill' };
   await log(db, actor, 'school.residence.bill', `offline_enrollment:${enrollmentId}`, { stayId, chargeId: id, period, amount });
+  await notifyCharge(db, actor, row.studentId, { id, label: `আবাসিক ফি · ${period}`, amountMinor: amount * 100, dueDate: due });
   return { ok: true, value: id };
 }

@@ -2,7 +2,8 @@ import { log } from './admin';
 import { savedConfig, type ConfigEnv } from './config';
 import { sendSms, smsNumber } from './reminders';
 import { logContactsBulk } from './crm';
-import { EFFECTIVE_BATCH, marks, newId, runBatches, type Result } from './ops-util';
+import { notifyStudents, notifyTeachers } from './notify';
+import { EFFECTIVE_BATCH, marks, newId, type Result } from './ops-util';
 
 // Notifications inside the student (and guardian) portal and the teacher
 // panel: a bell with an unread count. The site writes them when something
@@ -13,50 +14,8 @@ import { EFFECTIVE_BATCH, marks, newId, runBatches, type Result } from './ops-ut
 // set up on the system page (paid per message), only when the office asks.
 
 export type PortalNotification = { id: string; title: string; body: string; link: string; createdAt: string; readAt: string | null; studentName: string };
-type NoticeInput = { title: string; body?: string; link?: string; sourceKey: string };
 
-const clean = (n: NoticeInput) => ({
-  title: n.title.trim().slice(0, 160),
-  body: (n.body ?? '').replace(/\r\n/g, '\n').trim().slice(0, 1000),
-  // Only links inside this site, so a message cannot send someone elsewhere.
-  link: n.link && /^\/[a-z0-9/_?=&.%-]*$/i.test(n.link) && !n.link.startsWith('//') ? n.link.slice(0, 300) : '',
-  sourceKey: n.sourceKey.slice(0, 120),
-});
-
-/** Adds a notification for each student once (per source key). Returns how many were new. */
-export async function notifyStudents(db: D1Database, actor: string, studentIds: readonly string[], n: NoticeInput): Promise<number> {
-  const ids = [...new Set(studentIds.filter(Boolean))];
-  if (!ids.length || !n.title.trim()) return 0;
-  const v = clean(n);
-  return runBatches(
-    db,
-    ids.map((sid) =>
-      db
-        .prepare(
-          `INSERT INTO portal_notifications (id, recipient_kind, offline_student_id, title, body, link, source_key, created_by)
-           VALUES (?, 'student', ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-        )
-        .bind(newId('ntf'), sid, v.title, v.body, v.link, v.sourceKey, actor),
-    ),
-  );
-}
-
-export async function notifyTeachers(db: D1Database, actor: string, teacherIds: readonly string[], n: NoticeInput): Promise<number> {
-  const ids = [...new Set(teacherIds.filter(Boolean))];
-  if (!ids.length || !n.title.trim()) return 0;
-  const v = clean(n);
-  return runBatches(
-    db,
-    ids.map((tid) =>
-      db
-        .prepare(
-          `INSERT INTO portal_notifications (id, recipient_kind, teacher_id, title, body, link, source_key, created_by)
-           VALUES (?, 'teacher', ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-        )
-        .bind(newId('ntf'), tid, v.title, v.body, v.link, v.sourceKey, actor),
-    ),
-  );
-}
+export { notifyStudents, notifyTeachers };
 
 /** Students currently placed in a batch (active session placement first). */
 export async function studentsOfBatch(db: D1Database, batchId: string): Promise<string[]> {

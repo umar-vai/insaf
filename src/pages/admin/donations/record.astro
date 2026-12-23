@@ -2,8 +2,9 @@
 import { env } from 'cloudflare:workers';
 import Admin from '../../../layouts/Admin.astro';
 import Icon from '../../../components/Icon.astro';
-import { listFunds, MANUAL_METHOD_BN, MANUAL_METHODS, parseManualForm, recordManualDonation } from '../../../server/donations';
+import { listDonations, listFunds, MANUAL_METHOD_BN, MANUAL_METHODS, parseManualForm, recordManualDonation } from '../../../server/donations';
 import { todayDhaka } from '../../../lib/offline';
+import { localsMayDo } from '../../../server/staff';
 
 // A gift handed to the office (cash, a bank transfer, bKash to the madrasa's
 // own number). It counts at once and gets a receipt number starting MN-.
@@ -27,6 +28,9 @@ if (Astro.request.method === 'POST') {
 const funds = await listFunds(env.DB, { all: true });
 const error = ERRORS[Astro.url.searchParams.get('error') ?? ''];
 const done = Astro.url.searchParams.get('done');
+const gift = done ? (await listDonations(env.DB, { status: '', q: done }, 5)).rows.find((d) => d.reference === done) : null;
+const donorKey = gift ? gift.donorPhone || gift.donorEmail || gift.donorName.toLowerCase() : '';
+const mayDeposit = localsMayDo(Astro.locals, 'accounts', 'full');
 ---
 
 <Admin title="অফিসে পাওয়া দান">
@@ -43,6 +47,8 @@ const done = Astro.url.searchParams.get('done');
     done && (
       <p class="note note--good" role="status">
         সংরক্ষণ হয়েছে। রসিদ নম্বর {done}। <a href={`/donate/done?ref=${done}`} target="_blank">রসিদ খুলুন / প্রিন্ট</a>
+        {donorKey && <> · <a href={`/admin/donors/${encodeURIComponent(donorKey)}`}>দাতার পাতা ও রসিদ পাঠানো</a></>}
+        {mayDeposit && <> · <a href={`/admin/offline/accounts/entries?donation=${encodeURIComponent(done)}#new`}>হিসাবে জমা লিখুন</a></>}
       </p>
     )
   }

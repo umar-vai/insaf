@@ -1,6 +1,6 @@
 import { log } from './admin';
 import { notifyStudents } from './notifications';
-import { longText, newId, text, type Result } from './ops-util';
+import { EFFECTIVE_BATCH, longText, newId, text, type Result } from './ops-util';
 import { dayBn, isYmd, studentCode } from '../lib/offline';
 
 // Certificates the office issues to a student: transfer (TC), character,
@@ -24,15 +24,18 @@ export const CERT_KIND_BN: Record<CertKind, string> = {
 
 export type StudentFacts = { name: string; code: string; course: string; batch: string; since: string };
 
-/** A starting text for each kind, filled with the student's record. The office edits it before issuing. */
-export function certificateTemplate(kind: CertKind, f: StudentFacts): { title: string; body: string } {
+/**
+ * A starting text for each kind, filled with the student's record. The office edits it before issuing.
+ * `cleared` is false while fees or library books are pending: then a transfer certificate does not say that nothing is owed.
+ */
+export function certificateTemplate(kind: CertKind, f: StudentFacts, cleared = true): { title: string; body: string } {
   const who = `${f.name}${f.code ? ` (আইডি ${f.code})` : ''}`;
   const where = [f.course, f.batch].filter(Boolean).join(', ');
   switch (kind) {
     case 'transfer':
       return {
         title: 'ছাড়পত্র',
-        body: `এই মর্মে প্রত্যয়ন করা যাচ্ছে যে, ${who} এই মাদরাসায় ${where || '...'} এ অধ্যয়ন করেছে${f.since ? ` (ভর্তি: ${f.since})` : ''}। তার নিকট মাদরাসার কোনো পাওনা নেই। অভিভাবকের আবেদনের প্রেক্ষিতে তাকে ছাড়পত্র দেওয়া হলো।`,
+        body: `এই মর্মে প্রত্যয়ন করা যাচ্ছে যে, ${who} এই মাদরাসায় ${where || '...'} এ অধ্যয়ন করেছে${f.since ? ` (ভর্তি: ${f.since})` : ''}।${cleared ? ' তার নিকট মাদরাসার কোনো পাওনা নেই।' : ''} অভিভাবকের আবেদনের প্রেক্ষিতে তাকে ছাড়পত্র দেওয়া হলো।`,
       };
     case 'character':
       return { title: 'চারিত্রিক সনদপত্র', body: `এই মর্মে প্রত্যয়ন করা যাচ্ছে যে, ${who} এই মাদরাসার একজন ছাত্র${where ? ` (${where})` : ''}। আমার জানামতে সে রাষ্ট্র বা সমাজবিরোধী কোনো কাজে জড়িত নয়।` };
@@ -51,7 +54,7 @@ export async function studentFacts(db: D1Database, studentId: string): Promise<S
     .prepare(
       `SELECT s.name, s.student_no AS no, c.title AS course, coalesce(b.name, e.batch, '') AS batch, e.start_date AS since
        FROM offline_students s LEFT JOIN offline_enrollments e ON e.id = (SELECT id FROM offline_enrollments x WHERE x.student_id = s.id ORDER BY x.status = 'active' DESC, x.start_date DESC LIMIT 1)
-       LEFT JOIN offline_courses c ON c.id = e.course_id LEFT JOIN offline_batches b ON b.id = e.batch_id WHERE s.id = ?`,
+       LEFT JOIN offline_courses c ON c.id = e.course_id LEFT JOIN offline_batches b ON b.id = ${EFFECTIVE_BATCH} WHERE s.id = ?`,
     )
     .bind(studentId)
     .first<{ name: string; no: number | null; course: string | null; batch: string | null; since: string | null }>();

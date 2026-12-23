@@ -3,6 +3,7 @@ import { CLOSED_THROUGH_SQL, dayIsClosed, PeriodClosedError } from './acc-period
 import { log } from './admin';
 import { DOC_TYPES, storeUpload } from './files';
 import { isGmailish } from './offline';
+import { EFFECTIVE_BATCH, PLACEMENT_ID } from './ops-util';
 import { ATTENDANCE, isTime, isYmd, parseDays, parseTaka, PAY_METHODS, weekday, type AttendanceStatus } from '../lib/offline';
 
 // The office side of offline courses: teachers, batches and their weekly
@@ -69,7 +70,7 @@ export const teaches = (id: string) => `(b.teacher_id = ${id} OR EXISTS (SELECT 
 const TEACHER_SELECT = `SELECT t.id, t.name, t.phone, t.email, t.subject, t.basic_pay_minor AS basicPayMinor, t.joined_on AS joinedOn, t.role, t.status, t.note,
   t.created_at AS createdAt,
   (SELECT count(*) FROM offline_batches b WHERE ${teaches('t.id')} AND b.status = 'active') AS batches,
-  (SELECT count(*) FROM offline_enrollments e JOIN offline_batches b ON b.id = e.batch_id WHERE ${teaches('t.id')} AND b.status = 'active' AND e.status = 'active') AS students
+  (SELECT count(*) FROM offline_enrollments e JOIN offline_batches b ON b.id = ${EFFECTIVE_BATCH} WHERE ${teaches('t.id')} AND b.status = 'active' AND e.status = 'active') AS students
   FROM teachers t`;
 
 export async function listTeachers(db: D1Database, activeOnly = false): Promise<Teacher[]> {
@@ -150,10 +151,8 @@ export function parseBatchForm(form: FormData): Result<BatchInput> {
   };
 }
 
-const currentBatch = `coalesce((SELECT p.to_batch_id FROM academic_promotions p JOIN academic_sessions ses
-  ON ses.id=p.to_session_id AND ses.status='active' WHERE p.enrollment_id=e.id LIMIT 1), e.batch_id)`;
 const batchStudents = `(SELECT count(*) FROM offline_enrollments e JOIN offline_students s ON s.id = e.student_id
-  WHERE e.status='active' AND s.status='active' AND ${currentBatch}=b.id)`;
+  WHERE e.status='active' AND s.status='active' AND ${EFFECTIVE_BATCH}=b.id)`;
 const BATCH_SELECT = `SELECT b.id, b.course_id AS courseId, c.title AS courseTitle, b.name, b.kind, b.days, b.start_time AS startTime, b.end_time AS endTime,
   b.teacher_id AS teacherId, t.name AS teacherName, t.phone AS teacherPhone, b.room, b.start_date AS startDate, b.status, b.note,
   ${batchStudents} AS students
@@ -234,17 +233,16 @@ export async function classesOn(db: D1Database, ymd: string): Promise<(Batch & {
 
 // ---- Attendance ---------------------------------------------------------------
 
-export type RosterRow = { enrollmentId: string; studentId: string; studentNo: number | null; name: string; phone: string; roll: string; status: AttendanceStatus | null };
+export type RosterRow = { enrollmentId: string; studentId: string; studentNo: number | null; name: string; phone: string; guardianPhone: string; roll: string; status: AttendanceStatus | null };
 
 /** Students of a batch with what was marked for them on that day. */
 export async function roster(db: D1Database, batchId: string, ymd: string): Promise<RosterRow[]> {
   const { results } = await db
     .prepare(
-      `SELECT e.id AS enrollmentId, s.id AS studentId, s.student_no AS studentNo, s.name, s.phone,
+      `SELECT e.id AS enrollmentId, s.id AS studentId, s.student_no AS studentNo, s.name, s.phone, s.guardian_phone AS guardianPhone,
           coalesce(nullif(p.next_roll,''),e.roll) AS roll, a.status
         FROM offline_enrollments e JOIN offline_students s ON s.id = e.student_id
-        LEFT JOIN academic_promotions p ON p.enrollment_id=e.id AND p.to_session_id=
-            (SELECT id FROM academic_sessions WHERE status='active' LIMIT 1)
+        LEFT JOIN academic_promotions p ON p.id = ${PLACEMENT_ID}
         LEFT JOIN offline_attendance a ON a.enrollment_id=e.id AND a.day=?2 AND a.batch_id=?1
         WHERE (coalesce(p.to_batch_id,e.batch_id)=?1 AND e.status='active' AND s.status='active' AND e.start_date <= ?2) OR a.id IS NOT NULL
         ORDER BY CASE WHEN coalesce(nullif(p.next_roll,''),e.roll) GLOB '[0-9]*'
@@ -297,8 +295,7 @@ export async function attendanceMonth(db: D1Database, batchId: string, month: st
            sum(a.status = 'present') AS present, sum(a.status = 'late') AS late, sum(a.status = 'absent') AS absent, sum(a.status = 'leave') AS leave,
            count(a.id) AS days
          FROM offline_enrollments e JOIN offline_students s ON s.id = e.student_id
-         LEFT JOIN academic_promotions p ON p.enrollment_id=e.id AND p.to_session_id =
-           (SELECT id FROM academic_sessions WHERE status='active' LIMIT 1)
+         LEFT JOIN academic_promotions p ON p.id = ${PLACEMENT_ID}
          LEFT JOIN offline_attendance a ON a.enrollment_id = e.id AND a.batch_id = ?1 AND a.day LIKE ?2
          WHERE coalesce(p.to_batch_id,e.batch_id)=?1 OR a.id IS NOT NULL
          GROUP BY e.id ORDER BY CASE WHEN coalesce(nullif(p.next_roll,''),e.roll) GLOB '[0-9]*'
@@ -675,7 +672,7 @@ export async function noticeFile(
       ok =
         Boolean(email) &&
         ((await one(`SELECT 1 FROM offline_batches b JOIN teachers t ON ${teaches('t.id')} WHERE b.id = ?2 AND lower(t.email) = lower(?1) AND t.status = 'active'`, email, n.targetId)) ||
-          (await one(`${activeStudent} AND e.batch_id = ?2`, email, n.targetId)));
+          (await one(`${activeStudent} AND ${EFFECTIVE_BATCH} = ?2`, email, n.targetId)));
       break;
     case 'offline_student':
       ok = Boolean(email) && (await one(`SELECT 1 FROM offline_students WHERE id = ?2 AND lower(email) = lower(?1) AND status = 'active'`, email, n.targetId));

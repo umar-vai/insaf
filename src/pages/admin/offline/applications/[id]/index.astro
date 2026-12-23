@@ -153,6 +153,8 @@ const rows = [
           {granted.password && wa && <a class="button button--wa" href={`https://wa.me/${wa}?text=${encodeURIComponent(loginMessage)}`} target="_blank" rel="noopener"><Icon name="whatsapp" /> WhatsApp এ পাঠান</a>}
           {granted.password && wa && <a class="button button--ghost" href={`sms:+${wa}?body=${encodeURIComponent(loginMessage)}`}><Icon name="mail" /> SMS</a>}
           <a class="button" href={`/admin/offline/students/${granted.studentId}`}>ছাত্রের প্রোফাইল খুলুন</a>
+          <a class="button button--ghost" href={`/admin/offline/students/${granted.studentId}#fees`}><Icon name="coins" /> ভর্তির ফি নিন</a>
+          {a.residence === 'resident' && <a class="button button--ghost" href="/admin/offline/residence#waiting"><Icon name="home" /> আবাসিক আসন দিন</a>}
         </div>
       </section>
     </>
@@ -166,6 +168,7 @@ const rows = [
         </div>
         <div class="actions">
           <a class="button button--ghost" href={`${here}/print`} target="_blank" rel="noopener"><Icon name="printer" /> আবেদন প্রিন্ট</a>
+          {a.studentId && a.residence === 'resident' && <a class="button button--ghost" href="/admin/offline/residence"><Icon name="home" /> আবাসিক আসন</a>}
           {a.studentId && <a class="button" href={`/admin/offline/students/${a.studentId}`}>ছাত্রের প্রোফাইল</a>}
         </div>
       </header>

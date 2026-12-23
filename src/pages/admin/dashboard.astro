@@ -81,7 +81,7 @@ const SOURCE_BN: Record<string, string> = { direct: 'সরাসরি সা�
         <div class="card__head"><h2><Icon name="alert" /> যাচাইয়ের অপেক্ষায়</h2><a href="/admin/donations?status=review">সব দেখুন</a></div>
         <ul class="list">
           {review.rows.map((d) => (
-            <li><span><strong>{d.donorName}</strong> · {d.fundTitle} · {taka(d.amountMinor)}</span><small class="muted">{d.reference} · {d.reviewReason}</small></li>
+            <li><span><a href={`/admin/donations?status=review&q=${encodeURIComponent(d.reference)}`}><strong>{d.donorName}</strong></a> · {d.fundTitle} · {taka(d.amountMinor)}</span><small class="muted">{d.reference} · {d.reviewReason}</small></li>
           ))}
         </ul>
       </section>
@@ -133,7 +133,7 @@ const SOURCE_BN: Record<string, string> = { direct: 'সরাসরি সা�
       <ul class="list">
         {recent.rows.map((d) => (
           <li>
-            <span><strong>{d.donorName}</strong> {taka(d.amountMinor)}</span>
+            <span><a href={`/admin/donations?q=${encodeURIComponent(d.reference)}`}><strong>{d.donorName}</strong></a> {taka(d.amountMinor)}</span>
             <small class="muted">{d.fundTitle} · {dateBn(d.paidAt, true)} · {d.gateway === 'manual' ? 'অফিসে' : 'অনলাইনে'}</small>
           </li>
         ))}

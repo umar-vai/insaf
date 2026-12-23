@@ -4,8 +4,9 @@ import Admin from '../../../layouts/Admin.astro';
 import Icon from '../../../components/Icon.astro';
 import AttendanceSheet from '../../../components/AttendanceSheet.astro';
 import { attendanceMonth, classesOn, getBatch, listBatches, roster, saveAttendance } from '../../../server/office';
-import { addMonths, ATTENDANCE, ATTENDANCE_BN, DAY_BN, dayBn, isYmd, monthBn, studentCode, timeBn, todayDhaka, weekday } from '../../../lib/offline';
+import { addMonths, DAY_BN, dayBn, isYmd, monthBn, studentCode, timeBn, todayDhaka, waNumber, weekday } from '../../../lib/offline';
 import { bnDigits } from '../../../lib/format';
+import { mayOpenPath } from '../../../server/staff';
 
 const today = todayDhaka();
 const p = Astro.url.searchParams;
@@ -27,6 +28,10 @@ if (Astro.request.method === 'POST') {
 const [batches, todays, batch] = await Promise.all([listBatches(env.DB, { activeOnly: true }), classesOn(env.DB, today), batchId ? getBatch(env.DB, batchId) : null]);
 const rows = batch && view === 'day' ? await roster(env.DB, batch.id, day) : [];
 const month_ = batch && view === 'month' ? await attendanceMonth(env.DB, batch.id, month) : null;
+const absent = rows.filter((r) => r.status === 'absent');
+const access = { modules: Astro.locals.staffModules ?? [], owner: Astro.locals.staffOwner ?? false, grants: Astro.locals.staffGrants };
+const openStudents = mayOpenPath(access, '/admin/offline/students');
+const absentText = (name: string) => `আসসালামু আলাইকুম। ${name} ${day === today ? 'আজ' : dayBn(day)} মাদরাসায় অনুপস্থিত। কারণটি জানালে ভালো হয়।`;
 const marked = rows.filter((r) => r.status).length;
 const here = (extra: Record<string, string>) => `?${new URLSearchParams({ batch: batchId, ...extra })}`;
 ---
@@ -84,7 +89,30 @@ const here = (extra: Record<string, string>) => `?${new URLSearchParams({ batch:
           rows.length === 0 ? (
             <div class="card empty"><Icon name="users" size={28} /><p>এই ব্যাচে কোনো চলমান ছাত্র নেই।</p><a href={`/admin/offline/batches/${batch.id}`}>ব্যাচ দেখুন</a></div>
           ) : (
-            <AttendanceSheet rows={rows} day={day} batchName={batch.name} marked={marked} />
+            <>
+              {absent.length > 0 && (
+                <section class="card absent">
+                  <div class="card__head"><h2>অনুপস্থিত {bnDigits(absent.length)} জন, অভিভাবককে জানান</h2></div>
+                  <ul class="list">
+                    {absent.map((r) => {
+                      const phone = r.guardianPhone || r.phone;
+                      const wa = waNumber(phone);
+                      return (
+                        <li>
+                          <div><strong>{r.name}</strong> <span class="id">{studentCode(r.studentNo)}</span><small>{bnDigits(phone)}</small></div>
+                          <span class="actions">
+                            <a class="button button--sm button--ghost" href={`tel:${phone}`}><Icon name="phone" /> কল</a>
+                            {wa && <a class="button button--sm button--wa" href={`https://wa.me/${wa}?text=${encodeURIComponent(absentText(r.name))}`} target="_blank" rel="noopener"><Icon name="whatsapp" /> WhatsApp</a>}
+                            {openStudents && <a class="button button--sm button--ghost" href={`/admin/offline/students/${r.studentId}#crm`}>কথা ও ফলো আপ লিখুন</a>}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              )}
+              <AttendanceSheet rows={rows} day={day} batchName={batch.name} marked={marked} />
+            </>
           )
         ) : (
           <section class="card">
@@ -105,7 +133,7 @@ const here = (extra: Record<string, string>) => `?${new URLSearchParams({ batch:
                     return (
                       <tr class={rate !== null && rate < 60 ? 'late' : ''}>
                         <td>{bnDigits(r.roll)}</td>
-                        <td><a href={`/admin/offline/students/${r.studentId}`}>{r.name}</a></td>
+                        <td>{openStudents ? <a href={`/admin/offline/students/${r.studentId}`}>{r.name}</a> : r.name}</td>
                         <td class="num">{bnDigits(r.present)}</td>
                         <td class="num">{bnDigits(r.late)}</td>
                         <td class="num">{bnDigits(r.absent)}</td>
@@ -132,6 +160,9 @@ const here = (extra: Record<string, string>) => `?${new URLSearchParams({ batch:
     grid-template-columns: minmax(200px, 2fr) minmax(150px, 1fr) auto;
     gap: var(--space-3);
     align-items: end;
+    margin-bottom: var(--space-5);
+  }
+  .absent {
     margin-bottom: var(--space-5);
   }
   @media (max-width: 640px) {

@@ -27,7 +27,8 @@ import {
 import { costsOfStudent } from '../../../../server/student-costs';
 import { assistanceForStudent, approveAssistance, revokeAssistance } from '../../../../server/enrollment-assistance';
 import { listFunds } from '../../../../server/accounts';
-import { localsMayDo } from '../../../../server/staff';
+import { localsMayDo, mayOpenPath } from '../../../../server/staff';
+import { hifzPlace } from '../../../../server/sabak';
 import { guardianLinks, linkGuardian, parseGuardianForm, relationBn, revokeGuardian } from '../../../../server/school-academic';
 import { listBatches, studentAttendance } from '../../../../server/office';
 import { ATTENDANCE_BN, ITEM_KIND_BN, dayBn, durationBn, METHOD_BN, OFFLINE_ENROLL_STATUS_BN, PAY_METHODS, PLAN_MONTHS, planBn, studentCode, todayDhaka, waNumber } from '../../../../lib/offline';
@@ -158,6 +159,8 @@ const [courses, batches, attendance, charges, guardians, crmTags, tagChoices, fo
 ]);
 const costs = accounts ? await costsOfStudent(env.DB, id) : [];
 const active = enrollments.filter((e) => e.status === 'active');
+const access = { modules: Astro.locals.staffModules ?? [], owner: Astro.locals.staffOwner ?? false, grants: Astro.locals.staffGrants };
+const hifz = mayOpenPath(access, '/admin/offline/sabak') && (await hifzPlace(env.DB, id));
 const [assistance, fundList, stay] = await Promise.all([
   assistanceForStudent(env.DB, id),
   owner ? listFunds(env.DB) : Promise.resolve([]),
@@ -210,6 +213,9 @@ const STATE_PILL = { paid: 'paid', partial: 'pending', overdue: 'failed', upcomi
     {enrollments.length > 0 && <a href="#fees">ফি</a>}<a href="#payments">রসিদ</a><a href="#student-attendance">হাজিরা</a><a href="#guardian-access">অভিভাবক</a>
     {accounts && <a href="#student-costs">খরচ</a>}
     <a href="#assistance">ছাড় ও স্কলারশিপ</a>
+    {hifz && <a href={`/admin/offline/sabak/${id}`}>সবকের খাতা</a>}
+    <a href={`/admin/offline/certificates?studentId=${id}`}>সনদ ও ছাড়পত্র</a>
+    <a href="#crm">যোগাযোগ ও ইতিহাস</a>
     <a href={stay ? `/admin/offline/residence?stay=${stay.id}` : `/admin/offline/residence?student=${encodeURIComponent(studentCode(student.studentNo))}`}>{stay ? `আবাসিক · ${stay.name}` : 'আবাসিক আসন'}</a>
   </nav>
   {active.length === 0 && student.status === 'active' && <p class="note note--warn"><a href="#enroll">ভর্তি সম্পন্ন করতে বিভাগ ও ক্লাস বাছুন</a>।</p>}

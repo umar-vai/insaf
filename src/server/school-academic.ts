@@ -1,4 +1,6 @@
 import { log } from './admin';
+import { notifyStudents } from './notify';
+import { PLACEMENT_ID } from './ops-util';
 import { isYmd } from '../lib/offline';
 
 const newId = (p: string) => `${p}_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
@@ -41,6 +43,12 @@ export async function activateAcademicSession(db: D1Database, actor: string, id:
     db.prepare("UPDATE academic_sessions SET status = 'active' WHERE id = ? AND status = 'planned'").bind(id),
   ]);
   await log(db, actor, 'academic.session.activate',`academic_session:${id}`,{ priorActiveArchived:true });
+  // The promotions planned for this session count from now: tell each student their new class.
+  const { results } = await db.prepare(`SELECT b.id, b.name, ss.name AS session, json_group_array(p.student_id) AS students FROM academic_promotions p
+    JOIN offline_batches b ON b.id = p.to_batch_id JOIN academic_sessions ss ON ss.id = p.to_session_id JOIN offline_enrollments e ON e.id = p.enrollment_id AND e.status = 'active'
+    WHERE p.to_session_id = ? GROUP BY b.id`).bind(id).all<{ id: string; name: string; session: string; students: string }>();
+  for (const b of results)
+    await notifyStudents(db, actor, JSON.parse(b.students) as string[], { title: `নতুন ক্লাস: ${b.name}`, body: `${b.session} শিক্ষাবর্ষ শুরু হয়েছে।`, link: '/account/offline', sourceKey: `placement:${id}:${b.id}` });
   return true;
 }
 export type SessionBatch = { batchId: string; sessionId: string; batchName: string; courseTitle: string; status: string };
@@ -71,8 +79,7 @@ export async function promotionCandidates(db:D1Database,toSessionId:string,limit
  c.title AS courseTitle,e.status,EXISTS(SELECT 1 FROM academic_promotions p WHERE p.enrollment_id=e.id AND p.to_session_id=?1) AS alreadyPromoted
  FROM offline_enrollments e JOIN offline_students s ON s.id=e.student_id JOIN offline_courses c ON c.id=e.course_id
  LEFT JOIN offline_batches b ON b.id=e.batch_id
- LEFT JOIN academic_promotions currentPlace ON currentPlace.enrollment_id=e.id AND currentPlace.to_session_id =
-   (SELECT id FROM academic_sessions WHERE status='active' LIMIT 1)
+ LEFT JOIN academic_promotions currentPlace ON currentPlace.id=${PLACEMENT_ID}
  LEFT JOIN offline_batches bCurrent ON bCurrent.id=currentPlace.to_batch_id
  WHERE e.status='active' AND s.status='active' ORDER BY s.student_no,e.start_date DESC LIMIT ?2`)
  .bind(toSessionId,Math.max(1,Math.min(1000,limit))).all<PromotionCandidate>();
@@ -100,8 +107,7 @@ export async function promoteEnrollment(db:D1Database,actor:string,enrollmentId:
  bs.session_id AS targetSession,ss.status AS sessionStatus,
  (SELECT count(*) FROM academic_promotions p WHERE p.enrollment_id=e.id AND p.to_session_id=?3) AS duplicate
  FROM offline_enrollments e JOIN offline_students s ON s.id=e.student_id
- LEFT JOIN academic_promotions currentPlace ON currentPlace.enrollment_id=e.id AND currentPlace.to_session_id=
-   (SELECT id FROM academic_sessions WHERE status='active' LIMIT 1)
+ LEFT JOIN academic_promotions currentPlace ON currentPlace.id=${PLACEMENT_ID}
  JOIN offline_batches b ON b.id=?2 LEFT JOIN academic_batch_sessions bs ON bs.batch_id=b.id
  LEFT JOIN academic_sessions ss ON ss.id=bs.session_id WHERE e.id=?1`)
  .bind(enrollmentId,toBatchId,toSessionId).first<{studentId:string;courseId:string;fromBatchId:string|null;enrollmentStatus:string;studentStatus:string;targetCourse:string;targetStatus:string;targetSession:string|null;sessionStatus:string|null;duplicate:number}>();
