@@ -40,6 +40,9 @@ const month = period.from.slice(0, 7);
 const kind = q.get('kind') === 'transfer' ? 'transfer' : 'income';
 const [accounts, funds, projects, entries] = await Promise.all([listAccounts(env.DB, false), listFunds(env.DB), listProjects(env.DB), listEntries(env.DB, period.from, period.to)]);
 const done = q.get('done') ? entries.find((e) => e.id === q.get('done')) : null;
+// Opened from a gift: its receipt, amount and donor are filled in; the bank reference is still typed by hand.
+const asked = full ? (q.get('donation') ?? '').slice(0, 80) : '';
+const gift = asked ? await env.DB.prepare("SELECT reference, amount_minor AS amountMinor, donor_name AS name FROM donations WHERE reference = ? AND status = 'paid' AND voided_at IS NULL").bind(asked).first<{ reference: string; amountMinor: number; name: string }>() : null;
 const ERR: Record<string, string> = {
   donation: 'সক্রিয় দানের রসিদ, ব্যাংক রেফারেন্স ও জমার অঙ্ক মিলিয়ে দেখুন। একই দান একবারই লিঙ্ক করা যায়।',
   amount: 'টাকার অঙ্ক সঠিক নয়।', day: 'তারিখ সঠিক নয় (ভবিষ্যতের তারিখ দেওয়া যায় না)।', account: 'হিসাব বাছুন।', from_account: 'কোন হিসাব থেকে যাবে বাছুন, দুটো আলাদা হতে হবে।',
@@ -74,7 +77,7 @@ const totalIn = entries.filter((e) => e.kind === 'income' && !e.voidedAt).reduce
     <form method="post" class="form-grid">
       <input type="hidden" name="nonce" value={crypto.randomUUID()} />
       <input type="hidden" name="kind" value={kind} />
-      <label class="field"><span>টাকা</span><input name="amount" required inputmode="numeric" /></label>
+      <label class="field"><span>টাকা</span><input name="amount" required inputmode="numeric" value={gift ? String(gift.amountMinor / 100) : ''} /></label>
       <label class="field"><span>তারিখ</span><input name="day" type="date" required value={today} max={today} /></label>
       {kind === 'transfer' ? (
         <>
@@ -88,10 +91,10 @@ const totalIn = entries.filter((e) => e.kind === 'income' && !e.voidedAt).reduce
           <label class="field"><span>কোন হিসাবে এলো</span><select name="accountId" required>{accounts.map((a) => <option value={a.id}>{a.name}</option>)}</select></label>
           <label class="field"><span>তহবিল</span><select name="fundId">{funds.map((f) => <option value={f.id} selected={f.id === GENERAL_FUND}>{f.name}</option>)}</select></label>
           <label class="field"><span>প্রকল্প (ঐচ্ছিক)</span><select name="projectId"><option value="">কোনোটি নয়</option>{projects.map((p) => <option value={p.id}>{p.name}</option>)}</select></label>
-          <label class="field"><span>কার কাছ থেকে</span><input name="party" maxlength="120" /></label>
+          <label class="field"><span>কার কাছ থেকে</span><input name="party" maxlength="120" value={gift?.name ?? ''} /></label>
         </>
       )}
-      {kind === 'income' && full && <label class="field"><span>দানের রসিদ বা রেফারেন্স (প্রযোজ্য হলে)</span><input name="donationReference" maxlength="80" placeholder="RCP-000001" /><small>দান লিঙ্ক করলে ব্যাংকে জমার রেফারেন্সও দিন।</small></label>}
+      {kind === 'income' && full && <label class="field"><span>দানের রসিদ বা রেফারেন্স (প্রযোজ্য হলে)</span><input name="donationReference" maxlength="80" placeholder="RCP-000001" value={gift?.reference ?? ''} /><small>দান লিঙ্ক করলে ব্যাংকে জমার রেফারেন্সও দিন।</small></label>}
       <label class="field"><span>রেফারেন্স (চেক, ট্রানজেকশন নম্বর)</span><input name="reference" maxlength="80" /></label>
       <label class="field wide"><span>বিবরণ (ঐচ্ছিক)</span><input name="description" maxlength="500" /></label>
       <button class="button"><Icon name="check" /> সংরক্ষণ করুন</button>

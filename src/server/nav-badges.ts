@@ -1,4 +1,5 @@
 import { thanksCountStatement } from './donor-crm';
+import { WAITING_FOR_ROOM } from './residence';
 
 // Small counts of work waiting in each admin section. The sidebar shows them
 // as badges (like a cart count) and the office dashboard turns them into
@@ -22,6 +23,8 @@ export type WorkCounts = {
   donorFollowupsLate: number;
   donorTickets: number;
   donorThanks: number;
+  waitingForRoom: number;
+  bankDeliveries: number;
 };
 
 /** 'bad' is red (something is late or money needs checking), 'warn' is gold. */
@@ -46,6 +49,8 @@ export async function workCounts(db: D1Database, today: string): Promise<WorkCou
     one(`SELECT count(*) FROM donor_followups WHERE status = 'open' AND due_on < ?1`, today),
     one(`SELECT count(*) FROM donor_tickets WHERE status = 'open'`),
     thanksCountStatement(db, today),
+    one(`SELECT count(*) ${WAITING_FOR_ROOM}`),
+    one(`SELECT count(*) FROM bank_statement_deliveries WHERE reviewed_at IS NULL`),
   ]);
   const n = (i: number) => rows[i]?.results[0]?.n ?? 0;
   return {
@@ -65,6 +70,8 @@ export async function workCounts(db: D1Database, today: string): Promise<WorkCou
     donorFollowupsLate: n(13),
     donorTickets: n(14),
     donorThanks: n(15),
+    waitingForRoom: n(16),
+    bankDeliveries: n(17),
   };
 }
 
@@ -87,6 +94,8 @@ export function badgesFor(c: WorkCounts): Record<string, Badge> {
     ['/admin/offline/student-leave', c.pendingStudentLeave, 'warn', 'অনুমোদনের অপেক্ষায় ছাত্রের ছুটি'],
     ['/admin/offline/library', c.lateBooks, 'bad', 'তারিখ পার হয়েছে, বই ফেরত আসেনি'],
     ['/admin/offline/homework', c.homeworkToCheck, 'warn', 'দেখা বাকি হোমওয়ার্ক'],
+    ['/admin/offline/residence', c.waitingForRoom, 'warn', 'আবাসিক ছাত্র, কক্ষ দেওয়া বাকি'],
+    ['/admin/offline/accounts', c.bankDeliveries, 'warn', 'মেলানো বাকি ব্যাংক স্টেটমেন্ট'],
     ['/admin/donations', c.donationReviews, 'bad', 'যাচাই করা দরকার এমন দান'],
     ['/admin/donors/desk', c.donorFollowups + c.donorTickets + c.donorThanks, c.donorFollowupsLate ? 'bad' : 'warn', 'রসিদ পাঠানো, ফলো আপ ও টিকেট বাকি'],
   ];

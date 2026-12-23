@@ -1,5 +1,5 @@
 import { log } from './admin';
-import { notifyStudents } from './notifications';
+import { notifyCharge, notifyStudents } from './notify';
 import { daysBetween, longText, marks, newId, text, wholeNumber, type Result } from './ops-util';
 import { addDays, dayBn, isYmd } from '../lib/offline';
 
@@ -177,7 +177,7 @@ export const lateFine = (dueOn: string, today: string, perDayTaka: number) => Ma
  * newest active enrollment (once per loan). waive: no fine (full level only,
  * checked by the page).
  */
-export async function returnBook(db: D1Database, actor: string, loanId: string, today: string, perDayTaka: number, waive: boolean): Promise<Result<{ fineMinor: number }>> {
+export async function returnBook(db: D1Database, actor: string, loanId: string, today: string, perDayTaka: number, waive: boolean): Promise<Result<{ fineMinor: number; charged: boolean }>> {
   const loan = await db.prepare(`${LOAN_SELECT} WHERE l.id = ?`).bind(loanId).first<Loan>();
   if (!loan || loan.returnedOn) return { ok: false, error: 'missing' };
   const fine = waive || loan.borrowerKind !== 'student' ? 0 : lateFine(loan.dueOn, today, perDayTaka);
@@ -189,7 +189,8 @@ export async function returnBook(db: D1Database, actor: string, loanId: string, 
   let chargeId: string | null = null;
   if (fine > 0 && loan.studentId) {
     const e = await db
-      .prepare("SELECT id FROM offline_enrollments WHERE student_id = ? AND status = 'active' ORDER BY start_date DESC LIMIT 1")
+      // Someone who has left still owes the fine: it goes on their last enrollment.
+      .prepare("SELECT id FROM offline_enrollments WHERE student_id = ? ORDER BY status = 'active' DESC, start_date DESC LIMIT 1")
       .bind(loan.studentId)
       .first<{ id: string }>();
     if (e) {
@@ -202,10 +203,11 @@ export async function returnBook(db: D1Database, actor: string, loanId: string, 
         .bind(chargeId, e.id, `লাইব্রেরি জরিমানা: ${loan.bookTitle}`.slice(0, 120), fine, today, `library:${loanId}`, actor)
         .run();
       await db.prepare('UPDATE library_loans SET fine_charge_id = ? WHERE id = ?').bind(chargeId, loanId).run();
+      await notifyCharge(db, actor, loan.studentId, { id: chargeId, label: `লাইব্রেরি জরিমানা: ${loan.bookTitle}`, amountMinor: fine, dueDate: today });
     }
   }
   await log(db, actor, 'library.return', `book:${loan.bookId}`, { loanId, fine: fine / 100, waived: waive, chargeId });
-  return { ok: true, value: { fineMinor: fine } };
+  return { ok: true, value: { fineMinor: fine, charged: chargeId !== null } };
 }
 
 export async function listLoans(db: D1Database, opts: { open?: boolean; overdueOn?: string; limit?: number } = {}): Promise<Loan[]> {

@@ -1,7 +1,7 @@
 import { log } from './admin';
 import { roster, teaches } from './office';
 import { EFFECTIVE_BATCH, marks, newId, wholeNumber, type Result } from './ops-util';
-import { addDays, isYmd, weekday } from '../lib/offline';
+import { addDays, isYmd, weekday, type AttendanceStatus } from '../lib/offline';
 
 // Hifz sabak book (সবক আদায়), the madrasa's printed weekly form kept online.
 // Every day the class teacher writes, for each hifz student: sabak (para and
@@ -234,7 +234,7 @@ export async function hifzStudentIds(db: D1Database, ids: readonly string[]): Pr
 
 // ---- The day's sheet ---------------------------------------------------------------
 
-export type SabakRow = { enrollmentId: string; studentId: string; studentNo: number | null; name: string; roll: string; lesson: SabakLesson | null; last: SabakLesson | null };
+export type SabakRow = { enrollmentId: string; studentId: string; studentNo: number | null; name: string; roll: string; lesson: SabakLesson | null; last: SabakLesson | null; /** The class attendance of that day, when it is marked. */ attendance: AttendanceStatus | null };
 
 /** The class list for a day with each student's line, and their last line before it (to help the teacher). */
 export async function sabakSheet(db: D1Database, batchId: string, day: string): Promise<SabakRow[]> {
@@ -252,10 +252,13 @@ export async function sabakSheet(db: D1Database, batchId: string, day: string): 
   ]);
   const on = new Map((today?.results ?? []).map((l) => [l.studentId, l]));
   const last = new Map((before?.results ?? []).map((l) => [l.studentId, l]));
-  return rows.map((r) => ({ enrollmentId: r.enrollmentId, studentId: r.studentId, studentNo: r.studentNo, name: r.name, roll: r.roll, lesson: on.get(r.studentId) ?? null, last: last.get(r.studentId) ?? null }));
+  return rows.map((r) => ({ enrollmentId: r.enrollmentId, studentId: r.studentId, studentNo: r.studentNo, name: r.name, roll: r.roll, lesson: on.get(r.studentId) ?? null, last: last.get(r.studentId) ?? null, attendance: r.status }));
 }
 
 export type SabakSaveError = { studentName: string; field: string };
+
+/** What a sabak line says about the day's attendance. */
+const ATTENDANCE_OF: Record<SabakStatus, AttendanceStatus> = { read: 'present', absent: 'absent', sick: 'leave', leave: 'leave' };
 
 /**
  * Saves the day's sheet for a class. Fields are named "<enrollmentId>:<key>".
@@ -300,6 +303,18 @@ export async function saveSabakDay(
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`,
         )
         .bind(newId('hfz'), r.studentId, r.enrollmentId, batchId, day, v.status, v.note, ...NUMBER_KEYS.map((k) => v[k]), actor.email, actor.name.slice(0, 80)),
+    );
+    // The same page is the class roll: attendance not marked yet is filled in,
+    // and a mark that came from this line follows its correction. Any other
+    // mark (late, an approved leave, one the office changed) stays.
+    writes.push(
+      db
+        .prepare(
+          `INSERT INTO offline_attendance (id, batch_id, enrollment_id, day, status, marked_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+           ON CONFLICT (enrollment_id, day) DO UPDATE SET status = excluded.status, marked_by = excluded.marked_by, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+           WHERE offline_attendance.status = ?7 AND offline_attendance.status != excluded.status`,
+        )
+        .bind(newId('att'), batchId, r.enrollmentId, day, ATTENDANCE_OF[v.status], actor.email, r.lesson ? ATTENDANCE_OF[r.lesson.status] : ''),
     );
     saved++;
   }

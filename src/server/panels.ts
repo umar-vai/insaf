@@ -2,6 +2,7 @@ import { log } from './admin';
 import { DOC_TYPES, storeUpload } from './files';
 import { getBatch, NOTICE_SELECT, teaches, type Batch, type Notice } from './office';
 import { getOfflineStudent } from './offline';
+import { EFFECTIVE_BATCH } from './ops-util';
 import { parseDays, weekday } from '../lib/offline';
 import { currentStudent, type Student } from './students';
 import type { SessionEnv } from './session';
@@ -63,23 +64,8 @@ export async function studentPanel(db: D1Database, email: string, today: string)
   const ids = await offlineIdsForEmail(db, email);
   const people = (await Promise.all(ids.map((id) => getOfflineStudent(db, id, today)))).filter((p): p is NonNullable<typeof p> => Boolean(p));
   const raw = people.flatMap((p) => p.enrollments.map((e) => ({ ...e, studentName: p.student.name })));
-  // Promotions override only academic placement in the active session;
-  // every original enrollment and its financial ledger remain unchanged.
-  const placementRows: {enrollmentId:string;batchId:string;nextRoll:string;batchName:string}[] = [];
-  // Read only this signed-in family's placements, not every student in the school.
-  for(let i=0;i<raw.length;i+=90){
-    const ids=raw.slice(i,i+90).map(e=>e.id);
-    if(!ids.length)continue;
-    const placeholders=ids.map(()=>'?').join(',');
-    const {results}=await db.prepare(`SELECT p.enrollment_id AS enrollmentId, p.to_batch_id AS batchId,
-      p.next_roll AS nextRoll, b.name AS batchName
-      FROM academic_promotions p JOIN academic_sessions s ON s.id=p.to_session_id AND s.status='active'
-      JOIN offline_batches b ON b.id=p.to_batch_id WHERE p.enrollment_id IN (${placeholders})`)
-      .bind(...ids).all<{enrollmentId:string;batchId:string;nextRoll:string;batchName:string}>();
-    placementRows.push(...results);
-  }
-  const overrides = new Map(placementRows.map(p => [p.enrollmentId,p]));
-  const enrollments = raw.map(e => { const p=overrides.get(e.id);return p?{...e,batchId:p.batchId,batch:p.batchName,roll:p.nextRoll||e.roll}:e; });
+  // The family sees the class and roll of now; the enrollment's own row and its fees stay as written.
+  const enrollments = raw.map((e) => ({ ...e, batchId: e.currentBatchId, roll: e.currentRoll }));
   const batchIds = [...new Set(enrollments.filter((e) => e.status === 'active' && e.batchId).map((e) => e.batchId!))];
   const batches = (await Promise.all(batchIds.map((id) => getBatch(db, id)))).filter((b): b is Batch => Boolean(b));
   return {
@@ -223,7 +209,7 @@ export async function materialFile(db: D1Database, id: string, who: { staff: boo
       `SELECT 1 AS ok FROM offline_batches b
        WHERE b.id = ?1 AND (EXISTS (SELECT 1 FROM teachers t WHERE ${teaches('t.id')} AND lower(t.email) = lower(?2) AND t.status = 'active') OR EXISTS (
          SELECT 1 FROM offline_enrollments e JOIN offline_students s ON s.id = e.student_id
-         WHERE e.batch_id = ?1 AND e.status = 'active' AND s.status = 'active' AND lower(s.email) = lower(?2)))`,
+         WHERE ${EFFECTIVE_BATCH} = ?1 AND e.status = 'active' AND s.status = 'active' AND lower(s.email) = lower(?2)))`,
     )
     .bind(m.batchId, who.email)
     .first();

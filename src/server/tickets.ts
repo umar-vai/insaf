@@ -1,4 +1,6 @@
+import { bnDigits } from '../lib/format';
 import { log } from './admin';
+import { notifyStudents, notifyTeachers } from './notify';
 
 // Tickets: an offline student or a teacher writes to the office, the office
 // replies, and either side can close it. A reply from the office marks it
@@ -124,14 +126,25 @@ export const ownsTicket = (t: Ticket, owner: { offlineStudentIds?: string[]; tea
 export async function replyTicket(db: D1Database, actor: string, id: string, by: 'student' | 'teacher' | 'staff', body: string): Promise<boolean> {
   if (body.length < 1) return false;
   const status: TicketStatus = by === 'staff' ? 'answered' : 'open';
+  const messageId = newId('tkm');
   const out = await db.batch([
     db
       .prepare(`UPDATE tickets SET status = ?, closed_by = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`)
       .bind(status, id),
-    db.prepare('INSERT INTO ticket_messages (id, ticket_id, author_kind, author, body) SELECT ?, id, ?, ?, ? FROM tickets WHERE id = ?').bind(newId('tkm'), by, actor, body, id),
+    db.prepare('INSERT INTO ticket_messages (id, ticket_id, author_kind, author, body) SELECT ?, id, ?, ?, ? FROM tickets WHERE id = ?').bind(messageId, by, actor, body, id),
   ]);
   if (!out[1]?.meta.changes) return false;
   await log(db, actor, 'ticket.reply', `ticket:${id}`, { by });
+  if (by === 'staff') {
+    // The answer reaches the asker's bell, so they need not keep opening the tickets page.
+    const t = await db
+      .prepare('SELECT ticket_no AS no, subject, offline_student_id AS studentId, teacher_id AS teacherId FROM tickets WHERE id = ?')
+      .bind(id)
+      .first<{ no: number; subject: string; studentId: string | null; teacherId: string | null }>();
+    const note = (page: string) => ({ title: `টিকেট #${bnDigits(t!.no)} এর উত্তর এসেছে`, body: t!.subject, link: `${page}?t=${id}`, sourceKey: `ticket:${messageId}` });
+    if (t?.studentId) await notifyStudents(db, actor, [t.studentId], note('/account/offline/tickets'));
+    if (t?.teacherId) await notifyTeachers(db, actor, [t.teacherId], note('/teacher/tickets'));
+  }
   return true;
 }
 

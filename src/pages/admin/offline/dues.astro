@@ -54,7 +54,7 @@ const sendError = SEND_ERR[p.get('error') ?? ''];
 const rows = all
   .filter((e) => e.status === 'active' && e.ledger.dueMinor > 0)
   .filter((e) => (kind === 'overdue' ? e.ledger.overdueMinor > 0 : kind === 'month' ? (e.ledger.next?.dueDate ?? '9999') <= endOfMonth : true))
-  .filter((e) => (!courseId || e.courseId === courseId) && (!batchId || e.batchId === batchId))
+  .filter((e) => (!courseId || e.courseId === courseId) && (!batchId || e.currentBatchId === batchId))
   .sort((a, b) => (a.ledger.next?.dueDate ?? '').localeCompare(b.ledger.next?.dueDate ?? ''));
 const sum = rows.reduce((a, e) => a + (kind === 'overdue' ? e.ledger.overdueMinor : e.ledger.dueMinor), 0);
 const DEFAULT = (await getSettings(env.DB)).dueTemplate;

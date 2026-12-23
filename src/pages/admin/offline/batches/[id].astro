@@ -11,6 +11,7 @@ import { DAY_BN, parseDays, studentCode, timeBn, todayDhaka } from '../../../../
 import { bnDigits } from '../../../../lib/format';
 import { addBatchTeacher, batchTeachers, cancelExam, createExam, examLine, listExams, parseExamForm, removeBatchTeacher } from '../../../../server/academic';
 import { dayBn } from '../../../../lib/offline';
+import { isHifzBatch } from '../../../../server/sabak';
 
 const id = Astro.params.id!;
 if (Astro.request.method === 'POST') {
@@ -62,6 +63,7 @@ const [courses, teachers, students, materials, extraTeachers, exams] = await Pro
   batchTeachers(env.DB, [id]),
   listExams(env.DB, { batchIds: [id], includeCancelled: true }),
 ]);
+const hifz = batch.status === 'active' && (await isHifzBatch(env.DB, id));
 ---
 
 <Admin title={batch.name}>
@@ -74,6 +76,7 @@ const [courses, teachers, students, materials, extraTeachers, exams] = await Pro
     </div>
     <div class="actions">
       <a class="button" href={`/admin/offline/attendance?batch=${id}`}><Icon name="clipboard" /> হাজিরা নিন</a>
+      {hifz && <a class="button button--ghost" href={`/admin/offline/sabak?batch=${id}`}><Icon name="book" /> আজকের সবক</a>}
       <a class="button button--ghost" href={`/admin/offline/dues?kind=all&batch=${id}`}><Icon name="alert" /> এই ব্যাচের বকেয়া</a>
       <a class="button button--ghost" href={`/admin/offline/homework/${id}`}><Icon name="book" /> হোমওয়ার্ক ও পাঠ</a>
     </div>

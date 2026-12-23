@@ -1,4 +1,5 @@
 import { log } from './admin';
+import { EFFECTIVE_BATCH } from './ops-util';
 
 // Students rate each of their teachers once a month on four questions, 1 to 5.
 // The office sees averages and comments; teachers never see who gave what.
@@ -20,7 +21,7 @@ export async function ratingTargets(db: D1Database, offlineIds: string[], month:
     .prepare(
       `SELECT DISTINCT s.id AS offlineStudentId, s.name AS studentName, b.id AS batchId, b.name AS batchName, c.title AS courseTitle, t.id AS teacherId, t.name AS teacherName,
          EXISTS (SELECT 1 FROM teacher_ratings r WHERE r.offline_student_id = s.id AND r.teacher_id = t.id AND r.month = ?) AS done
-       FROM offline_enrollments e JOIN offline_students s ON s.id = e.student_id JOIN offline_batches b ON b.id = e.batch_id
+       FROM offline_enrollments e JOIN offline_students s ON s.id = e.student_id JOIN offline_batches b ON b.id = ${EFFECTIVE_BATCH}
        JOIN offline_courses c ON c.id = e.course_id
        JOIN teachers t ON (t.id = b.teacher_id OR t.id IN (SELECT bt.teacher_id FROM batch_teachers bt WHERE bt.batch_id = b.id))
        WHERE e.status = 'active' AND b.status = 'active' AND t.status = 'active' AND s.id IN (${offlineIds.map(() => '?').join(',')})

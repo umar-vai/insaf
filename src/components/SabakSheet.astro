@@ -4,7 +4,7 @@
 // sick, leave. The page handles the form; fields are "<enrollmentId>:<key>".
 import Icon from './Icon.astro';
 import { SABAK_FIELD_BN, SABAK_STATUS, SABAK_STATUS_BN, type SabakLesson, type SabakRow, type SabakSaveError } from '../server/sabak';
-import { DAY_BN, dayBn, studentCode, weekday } from '../lib/offline';
+import { ATTENDANCE_BN, DAY_BN, dayBn, studentCode, weekday } from '../lib/offline';
 import { bnDigits } from '../lib/format';
 
 interface Props {
@@ -27,7 +27,9 @@ const value = (r: SabakRow, key: string): string => {
   const v = r.lesson?.[key as keyof SabakLesson];
   return v === null || v === undefined ? '' : typeof v === 'number' ? bnDigits(v) : String(v);
 };
-const status = (r: SabakRow) => (draft ? String(draft.get(`${r.enrollmentId}:status`) ?? '') : (r.lesson?.status ?? ''));
+const status = (r: SabakRow) => (draft ? String(draft.get(`${r.enrollmentId}:status`) ?? '') : (r.lesson?.status ?? (r.attendance === 'absent' || r.attendance === 'leave' ? r.attendance : '')));
+// A line and the class roll that do not agree are pointed out; the teacher decides which is right.
+const differs = (r: SabakRow) => Boolean(r.lesson && r.attendance && (r.lesson.status === 'read') !== (r.attendance === 'present' || r.attendance === 'late'));
 const pages = (from: number | null, to: number | null) => (from ? (to && to !== from ? `${bnDigits(from)} থেকে ${bnDigits(to)}` : bnDigits(from)) : '');
 const lastLine = (l: SabakLesson) =>
   [
@@ -79,7 +81,7 @@ const GROUPS: { title: string; boxes: Box[] }[] = [
       কিছুই সংরক্ষণ হয়নি। {bad.studentName}: {SABAK_FIELD_BN[bad.field] ?? 'তথ্য'} ঠিক নেই। পারা ১ থেকে ৩০, পৃষ্ঠা ১ থেকে ৪০; "পর্যন্ত" শুরুর চেয়ে ছোট হবে না, আর পৃষ্ঠা লিখলে পারাও লিখুন।
     </p>
   )}
-  <p class="muted hint">পরিমাণ ফাঁকা রাখলে পৃষ্ঠা গুনে নিজে বসে যাবে। কেউ না এলে অনুপস্থিত, অসুস্থ বা ছুটি বেছে নিন। "ফাঁকা" রাখলে সেই দিনের লেখা মুছে যায়।</p>
+  <p class="muted hint">পরিমাণ ফাঁকা রাখলে পৃষ্ঠা গুনে নিজে বসে যাবে। কেউ না এলে অনুপস্থিত, অসুস্থ বা ছুটি বেছে নিন। "ফাঁকা" রাখলে সেই দিনের লেখা মুছে যায়। হাজিরা আলাদা করে নিতে হবে না, সবক সংরক্ষণ করলে যাদের হাজিরা নেওয়া হয়নি তাদের হাজিরাও বসে যাবে।</p>
   <ul class="students">
     {rows.map((r) => {
       const st = status(r);
@@ -92,6 +94,7 @@ const GROUPS: { title: string; boxes: Box[] }[] = [
               <span>
                 <strong>{r.name}</strong> <span class="id">{studentCode(r.studentNo)}</span>
                 {r.last && <small class="muted last">আগের দিন ({dayBn(r.last.day)}): {lastLine(r.last) || 'পড়েছে'}</small>}
+                {differs(r) && <small class="bad last">হাজিরা খাতায় লেখা আছে: {ATTENDANCE_BN[r.attendance!]}</small>}
               </span>
             </span>
             <a class="book-link" href={bookHref(r.studentId)}><Icon name="book" size={16} /> খাতা</a>

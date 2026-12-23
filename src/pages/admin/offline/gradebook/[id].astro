@@ -145,7 +145,7 @@ const err = Astro.url.searchParams.get('error');
         </form>
       )}
       {ready && !full && <p class="note">সব নম্বর দেওয়া হয়েছে। একাডেমিক Full অনুমতির কেউ ফল প্রকাশ করবেন।</p>}
-      {exam.status === 'published' && <p class="note note--good">ফল প্রকাশিত। ছাত্র ও যাচাই করা অভিভাবক তাদের রিপোর্ট কার্ডে এটি দেখতে পাচ্ছেন।</p>}
+      {exam.status === 'published' && <p class="note note--good">ফল প্রকাশিত। ছাত্র ও যাচাই করা অভিভাবক তাদের রিপোর্ট কার্ডে এটি দেখতে পাচ্ছেন। {full && <a href={`/admin/offline/sessions/promote?exam=${id}`}>এই ফল দেখে প্রমোশন দিন</a>}</p>}
     </>
   )}
   {exam.status === 'published' && full && <details class="card block">

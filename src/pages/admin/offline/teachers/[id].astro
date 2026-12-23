@@ -8,6 +8,9 @@ import { getTeacher, listBatches, parseTeacherForm, saveTeacher } from '../../..
 import { addMonths, DAY_SHORT_BN, dayBn, monthBn, parseDays, timeBn, todayDhaka, waNumber } from '../../../../lib/offline';
 import { QUESTIONS, stars, teacherRatings } from '../../../../server/ratings';
 import { bnDigits, taka } from '../../../../lib/format';
+import { listLeave } from '../../../../server/hr';
+import { staffMonth } from '../../../../server/staff-attendance';
+import { mayOpenPath } from '../../../../server/staff';
 
 const id = Astro.params.id!;
 if (Astro.request.method === 'POST') {
@@ -19,7 +22,18 @@ if (Astro.request.method === 'POST') {
 const teacher = await getTeacher(env.DB, id);
 if (!teacher) return new Response('Not found', { status: 404 });
 const since = addMonths(`${todayDhaka().slice(0, 7)}-01`, -5).slice(0, 7);
-const [batches, ratings] = await Promise.all([listBatches(env.DB, { teacherId: id }), teacherRatings(env.DB, id, since)]);
+const month = todayDhaka().slice(0, 7);
+const [batches, ratings, leaves, staff] = await Promise.all([
+  listBatches(env.DB, { teacherId: id }),
+  teacherRatings(env.DB, id, since),
+  listLeave(env.DB, { teacherId: id, limit: 5 }),
+  staffMonth(env.DB, month),
+]);
+const att = staff.find((r) => r.teacherId === id);
+const LEAVE_BN = { pending: 'অপেক্ষায়', approved: 'অনুমোদিত', rejected: 'নামঞ্জুর', cancelled: 'ফিরিয়ে নিয়েছেন' } as const;
+const LEAVE_PILL = { pending: 'pending', approved: 'present', rejected: 'absent', cancelled: 'archived' } as const;
+const access = { modules: Astro.locals.staffModules ?? [], owner: Astro.locals.staffOwner ?? false, grants: Astro.locals.staffGrants };
+const openClasses = mayOpenPath(access, '/admin/offline/batches');
 const wa = waNumber(teacher.phone);
 const hasPassword = teacher.email ? Boolean(await env.DB.prepare('SELECT 1 AS x FROM students WHERE lower(email) = lower(?) AND password_hash IS NOT NULL').bind(teacher.email).first()) : false;
 ---
@@ -43,6 +57,20 @@ const hasPassword = teacher.email ? Boolean(await env.DB.prepare('SELECT 1 AS x 
     <div class="kpi kpi--warn"><span class="kpi__icon"><Icon name="wallet" /></span><span class="kpi__label">মাসিক মূল বেতন</span><strong class="kpi__value">{taka(teacher.basicPayMinor)}</strong></div>
   </div>
 
+  <div class="cols">
+    <section class="card">
+      <div class="card__head"><h2>{monthBn(month, true)} মাসের হাজিরা</h2><a href="/admin/offline/staff-attendance">হাজিরা খাতা</a></div>
+      <p>উপস্থিত {bnDigits(att?.present ?? 0)} দিন · দেরি {bnDigits(att?.late ?? 0)} · অনুপস্থিত {bnDigits(att?.absent ?? 0)} · ছুটি {bnDigits(att?.leave ?? 0)}</p>
+      <p><a href={`/admin/offline/payroll?m=${month}`}>এই মাসের বেতন শিট দেখুন</a></p>
+    </section>
+    <section class="card">
+      <div class="card__head"><h2>ছুটির আবেদন</h2><a href="/admin/offline/leave">সব আবেদন</a></div>
+      {leaves.length === 0 ? <p class="muted">কোনো ছুটির আবেদন নেই।</p> : (
+        <ul class="list">{leaves.map((l) => <li><span>{l.fromDay === l.toDay ? dayBn(l.fromDay) : `${dayBn(l.fromDay)} থেকে ${dayBn(l.toDay)}`}</span><span class={`pill pill--${LEAVE_PILL[l.status]}`}>{LEAVE_BN[l.status]}</span></li>)}</ul>
+      )}
+    </section>
+  </div>
+
   <section class="card block"><PortalLogin kind="teacher" id={teacher.id} email={teacher.email} hasPassword={hasPassword} /></section>
 
   <section class="card block">
@@ -54,7 +82,7 @@ const hasPassword = teacher.email ? Boolean(await env.DB.prepare('SELECT 1 AS x 
         <ul class="list">
           {batches.map((b) => (
             <li>
-              <div><a href={`/admin/offline/batches/${b.id}`}><strong>{b.name}</strong></a> <span class="muted">· {b.courseTitle}</span>
+              <div>{openClasses ? <a href={`/admin/offline/batches/${b.id}`}><strong>{b.name}</strong></a> : <strong>{b.name}</strong>} <span class="muted">· {b.courseTitle}</span>
                 <small>{parseDays(b.days).map((d) => DAY_SHORT_BN[d]).join(', ')} {timeBn(b.startTime)}</small></div>
               <span>{bnDigits(b.students)} জন {b.status === 'archived' && <span class="pill pill--archived">বন্ধ</span>}</span>
             </li>

@@ -15,8 +15,10 @@ interface Props {
   side: 'office' | 'asker';
   /** Who the asker is, when one account is several offline students (brothers and sisters). */
   people?: { id: string; name: string }[];
+  /** office: the asker's profile, when this staff member may open it. */
+  profileHref?: string;
 }
-const { tickets, open, base, side, people = [] } = Astro.props;
+const { tickets, open, base, side, people = [], profileHref } = Astro.props;
 const PILL = { open: 'pending', answered: 'paid', closed: 'draft' } as const;
 const link = (id: string) => `${base}${base.includes('?') ? '&' : '?'}t=${id}`;
 const who = (m: TicketMessage) => (m.authorKind === 'staff' ? 'অফিস' : open?.ticket.fromName || m.author);
@@ -32,7 +34,7 @@ const who = (m: TicketMessage) => (m.authorKind === 'staff' ? 'অফিস' : o
               <h2>#{bnDigits(open.ticket.ticketNo)} {open.ticket.subject}</h2>
               <small class="muted">
                 {TICKET_CATEGORY_BN[open.ticket.category]}
-                {side === 'office' && <> · {open.ticket.fromKind === 'teacher' ? 'শিক্ষক' : 'ছাত্র'}: {open.ticket.fromName} · <a href={`tel:${open.ticket.fromPhone}`}>{bnDigits(open.ticket.fromPhone)}</a></>}
+                {side === 'office' && <> · {open.ticket.fromKind === 'teacher' ? 'শিক্ষক' : 'ছাত্র'}: {profileHref ? <a href={profileHref}>{open.ticket.fromName}</a> : open.ticket.fromName} · <a href={`tel:${open.ticket.fromPhone}`}>{bnDigits(open.ticket.fromPhone)}</a></>}
               </small>
             </div>
             <span class={`pill pill--${PILL[open.ticket.status]}`}>{TICKET_STATUS_BN[open.ticket.status]}</span>

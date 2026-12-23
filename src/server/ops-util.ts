@@ -21,12 +21,17 @@ export const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b
 export const marks = (n: number) => Array.from({ length: n }, () => '?').join(',');
 
 /**
- * The batch an enrollment sits in now: its placement in the active academic
- * session (a promotion) when there is one, else the enrollment's own batch.
+ * The promotion that decides where an enrollment sits now: the one into the
+ * active academic session, else the latest one before it. A student who was not
+ * promoted when a new session began stays in the class they were in, not in
+ * the class they were first admitted to. Planned sessions never count.
  * Use with an enrollment aliased as e.
  */
-export const EFFECTIVE_BATCH = `coalesce((SELECT p.to_batch_id FROM academic_promotions p JOIN academic_sessions ss ON ss.id = p.to_session_id AND ss.status = 'active'
-  WHERE p.enrollment_id = e.id LIMIT 1), e.batch_id)`;
+export const PLACEMENT_ID = `(SELECT pl.id FROM academic_promotions pl JOIN academic_sessions ps ON ps.id = pl.to_session_id AND ps.status IN ('active','archived')
+  WHERE pl.enrollment_id = e.id ORDER BY ps.status = 'active' DESC, ps.starts_on DESC, pl.created_at DESC, pl.id DESC LIMIT 1)`;
+
+/** The batch an enrollment (aliased e) sits in now: its placement above, else the enrollment's own batch. */
+export const EFFECTIVE_BATCH = `coalesce((SELECT pb.to_batch_id FROM academic_promotions pb WHERE pb.id = ${PLACEMENT_ID}), e.batch_id)`;
 
 /** Runs prepared statements in groups D1 accepts, returning the rows changed. */
 export async function runBatches(db: D1Database, statements: D1PreparedStatement[], size = 50): Promise<number> {

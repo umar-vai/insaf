@@ -4,6 +4,7 @@ import { isYmd } from '../lib/offline';
 import { teaches } from './office';
 import { offlineIdsForEmail } from './panels';
 import { notifyStudents, studentsOfBatch } from './notifications';
+import { EFFECTIVE_BATCH, PLACEMENT_ID } from './ops-util';
 
 // Exam gradebooks and homework.
 //
@@ -29,11 +30,6 @@ export function wholeNumber(v: unknown): number | null {
   const s = String(v ?? '').trim().replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
   return /^\d{1,4}$/.test(s) ? Number(s) : null;
 }
-
-/** The batch an enrollment sits in now: its promotion in the active session, else where it was admitted. */
-const CURRENT_BATCH = `coalesce((SELECT p.to_batch_id FROM academic_promotions p
-  JOIN academic_sessions s ON s.id = p.to_session_id AND s.status = 'active'
-  WHERE p.enrollment_id = e.id LIMIT 1), e.batch_id)`;
 
 const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(',');
 
@@ -238,8 +234,7 @@ export async function examMarks(db: D1Database, examId: string): Promise<ExamMar
         FROM assessment_examinees ee
         JOIN offline_enrollments e ON e.id = ee.enrollment_id
         JOIN offline_students s ON s.id = e.student_id
-        LEFT JOIN academic_promotions p ON p.enrollment_id = e.id
-          AND p.to_session_id = (SELECT id FROM academic_sessions WHERE status = 'active' LIMIT 1)
+        LEFT JOIN academic_promotions p ON p.id = ${PLACEMENT_ID}
         LEFT JOIN assessment_marks m ON m.exam_id = ee.exam_id AND m.enrollment_id = ee.enrollment_id
         WHERE ee.exam_id = ?
         ORDER BY CASE WHEN ${roll} GLOB '[0-9]*' THEN CAST(${roll} AS INTEGER) ELSE 99999 END, ${roll}, s.name
@@ -627,7 +622,7 @@ export async function homeworkForEmail(db: D1Database, email: string): Promise<M
             e.id AS enrollmentId, e.student_id AS studentId, s.name AS studentName,
             z.body, z.state AS submissionState, z.score, z.feedback, z.submitted_at AS submittedAt
           FROM homework_assignments a JOIN offline_batches b ON b.id = a.batch_id
-          JOIN offline_enrollments e ON ${CURRENT_BATCH} = a.batch_id AND e.status = 'active'
+          JOIN offline_enrollments e ON ${EFFECTIVE_BATCH} = a.batch_id AND e.status = 'active'
           JOIN offline_students s ON s.id = e.student_id AND s.status = 'active'
           LEFT JOIN homework_submissions z ON z.assignment_id = a.id AND z.enrollment_id = e.id
           WHERE s.id IN (${placeholders(chunk.length)}) AND a.status IN ('published','closed')
@@ -656,7 +651,7 @@ export async function submitHomework(
     .prepare(
       `INSERT INTO homework_submissions (assignment_id, enrollment_id, body, submitted_by)
         SELECT a.id, e.id, ?, ? FROM homework_assignments a
-        JOIN offline_enrollments e ON ${CURRENT_BATCH} = a.batch_id
+        JOIN offline_enrollments e ON ${EFFECTIVE_BATCH} = a.batch_id
         JOIN offline_students s ON s.id = e.student_id
         WHERE a.id = ? AND e.id = ? AND a.status = 'published' AND a.kind = 'homework'
           AND a.due_on >= ? AND s.status = 'active' AND e.status = 'active' AND lower(s.email) = ?

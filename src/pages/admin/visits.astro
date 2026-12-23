@@ -4,11 +4,13 @@ import Admin from '../../layouts/Admin.astro';
 import Icon from '../../components/Icon.astro';
 import { dayReport, KIND_BN, pageLabel, studentDay, type ActivityRow } from '../../server/activity';
 import { todayDhaka } from '../../lib/offline';
+import { mayOpenPath } from '../../server/staff';
 import { bnDigits, dateBn } from '../../lib/format';
 
 // Owners and the admin role only (middleware: needsFull). Who came to the
 // site today (Dhaka), and what each signed in student did. Earlier days are
 // deleted every night.
+const openStudents = mayOpenPath({ modules: Astro.locals.staffModules ?? [], owner: Astro.locals.staffOwner ?? false, grants: Astro.locals.staffGrants }, '/admin/offline/students');
 const day = todayDhaka();
 const studentId = Astro.url.searchParams.get('student') ?? '';
 const focus = studentId ? await studentDay(env.DB, day, studentId) : null;
@@ -49,7 +51,7 @@ const s = report?.summary;
         </div>
         {focus.student && (
           <p class="muted">
-            {focus.student.email} · <a href={`/admin/students/${focus.student.id}`}>প্রোফাইল দেখুন</a>
+            {focus.student.email} · {openStudents && focus.student.email && <a href={`/admin/offline/students?q=${encodeURIComponent(focus.student.email)}`}>ছাত্রের তালিকায় খুঁজুন</a>}
           </p>
         )}
         {focus.rows.length === 0 ? (
@@ -133,7 +135,7 @@ const s = report?.summary;
                   <thead><tr><th>কোর্স</th><th class="num">স্টুডেন্ট</th><th class="num">লেসন খোলা</th><th class="num">শেষ</th><th class="num">কুইজ</th></tr></thead>
                   <tbody>
                     {report.courses.map((c) => (
-                      <tr><td><a href={`/courses/${c.slug}`} target="_blank" rel="noopener">{c.title}</a></td><td class="num">{n(c.students)}</td><td class="num">{n(c.lessons)}</td><td class="num">{n(c.lessonsDone)}</td><td class="num">{n(c.quizzes)}</td></tr>
+                      <tr><td>{c.title}</td><td class="num">{n(c.students)}</td><td class="num">{n(c.lessons)}</td><td class="num">{n(c.lessonsDone)}</td><td class="num">{n(c.quizzes)}</td></tr>
                     ))}
                   </tbody>
                 </table>

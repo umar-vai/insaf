@@ -1,7 +1,9 @@
 import { listAccounts, methodMap, UNASSIGNED } from './accounts';
 import { CLOSED_THROUGH_SQL } from './acc-period';
 import { log } from './admin';
-import { bnDigits } from '../lib/format';
+import { notifyCharge, notifyStudents, notifyVoidedReceipt } from './notify';
+import { EFFECTIVE_BATCH, PLACEMENT_ID } from './ops-util';
+import { bnDigits, taka } from '../lib/format';
 import { addDays, isYmd, lateInstallments, ledger, parseCharges, PAY_METHODS, PLAN_MONTHS, parseTaka, type Ledger, type PayMethod, type PaymentAllocation } from '../lib/offline';
 
 // The offline course ledger: courses taught in person, the people in them,
@@ -201,10 +203,15 @@ export type EnrollmentRow = {
   studentPhone: string;
   courseId: string;
   courseTitle: string;
-  /** The batch's name, or the free text kept from before batches existed. */
+  /** The name of the class they sit in now (after a promotion too), or the free text kept from before batches existed. */
   batch: string;
+  /** The class written on the enrollment itself; the edit form changes this one. */
   batchId: string | null;
+  /** The class they sit in now: the promotion in the active session, else batchId. */
+  currentBatchId: string | null;
   roll: string;
+  /** The roll of now: the one given at promotion, when there is one. */
+  currentRoll: string;
   studentNo: number | null;
   startDate: string;
   feeMinor: number;
@@ -232,12 +239,12 @@ const allocationSums = (receiptLimit = '') => `(SELECT json_group_array(json_obj
    GROUP BY 1 ORDER BY 1))`;
 
 const ENROLL_SELECT = `SELECT e.id, e.student_id AS studentId, s.name AS studentName, s.phone AS studentPhone, s.student_no AS studentNo, e.course_id AS courseId,
-  c.title AS courseTitle, coalesce(b.name, e.batch) AS batch, e.batch_id AS batchId, e.roll, e.start_date AS startDate, e.fee_minor AS feeMinor, e.admission_fee_minor AS admissionFeeMinor,
+  c.title AS courseTitle, coalesce(b.name, e.batch) AS batch, e.batch_id AS batchId, b.id AS currentBatchId, e.roll, coalesce(nullif(place.next_roll, ''), e.roll) AS currentRoll, e.start_date AS startDate, e.fee_minor AS feeMinor, e.admission_fee_minor AS admissionFeeMinor,
   e.discount_minor AS discountMinor, e.duration_months AS durationMonths, e.plan_months AS planMonths, e.status, e.note,
   coalesce((SELECT sum(p.amount_minor) FROM offline_payments p WHERE p.enrollment_id = e.id AND p.voided_at IS NULL), 0) AS paidMinor,
   ${ENROLL_CHARGES} AS chargesJson, ${allocationSums()} AS allocationsJson
   FROM offline_enrollments e JOIN offline_students s ON s.id = e.student_id JOIN offline_courses c ON c.id = e.course_id
-  LEFT JOIN offline_batches b ON b.id = e.batch_id`;
+  LEFT JOIN academic_promotions place ON place.id = ${PLACEMENT_ID} LEFT JOIN offline_batches b ON b.id = coalesce(place.to_batch_id, e.batch_id)`;
 
 /** The ledger of one enrollment row, with its charges. */
 export const ledgerOf = (r: EnrollmentRow, paidMinor: number, today: string) => ledger(r, paidMinor, today, parseCharges(r.chargesJson), JSON.parse(r.allocationsJson ?? '[]') as PaymentAllocation[]);
@@ -286,6 +293,16 @@ export async function enrollOffline(db: D1Database, actor: string, studentId: st
 }
 
 type EnrollmentEdit = { status: EnrollmentRow['status']; planMonths: number; discountTaka: number; batchId: string | null; roll: string; startDate: string; note: string };
+
+/** The student left or finished: every running enrollment gets that status. Fees and receipts stay as they are. */
+export async function endEnrollments(db: D1Database, actor: string, studentId: string, status: 'completed' | 'dropped'): Promise<number> {
+  const { results } = await db
+    .prepare(`UPDATE offline_enrollments SET status = ? WHERE student_id = ? AND status = 'active' RETURNING id`)
+    .bind(status, studentId)
+    .all<{ id: string }>();
+  for (const e of results) await log(db, actor, 'offline.enrollment.update', `offline_student:${studentId}`, { enrollmentId: e.id, before: { status: 'active' }, after: { status } });
+  return results.length;
+}
 
 /** True when the batch belongs to that course. */
 async function batchOfCourse(db: D1Database, batchId: string, courseId: string): Promise<boolean> {
@@ -496,6 +513,7 @@ export async function voidPayment(db: D1Database, actor: string, paymentId: stri
   if (!r) return false;
   const e = await db.prepare('SELECT student_id AS studentId FROM offline_enrollments WHERE id = ?').bind(r.enrollmentId).first<{ studentId: string }>();
   await log(db, actor, 'offline.payment.void', `offline_student:${e?.studentId ?? ''}`, { paymentId, receiptNo: r.receiptNo, amount: r.amount / 100, reason: why });
+  if (e) await notifyVoidedReceipt(db, actor, e.studentId, { id: paymentId, receiptNo: r.receiptNo, amountMinor: r.amount });
   return true;
 }
 
@@ -660,7 +678,7 @@ export async function activeEnrollmentsFor(db: D1Database, today: string, target
     target.kind === 'course'
       ? 'AND e.course_id = ?'
       : target.kind === 'batch'
-        ? `AND coalesce((SELECT p.to_batch_id FROM academic_promotions p JOIN academic_sessions ss ON ss.id = p.to_session_id AND ss.status = 'active' WHERE p.enrollment_id = e.id LIMIT 1), e.batch_id) = ?`
+        ? `AND ${EFFECTIVE_BATCH} = ?`
         : '';
   const { results } = await db
     .prepare(`${ENROLL_SELECT} WHERE e.status = 'active' AND s.status = 'active' ${filter} ORDER BY s.student_no, s.name, e.start_date, e.id LIMIT ?`)
@@ -725,6 +743,7 @@ export async function addOtherCharge(db: D1Database, actor: string, enrollmentId
     .bind(id, enrollmentId, 'other', v.label, v.amountTaka * 100, v.dueDate, `other:${id}`, actor)
     .run();
   await log(db, actor, 'offline.charge.add', `offline_student:${e.studentId}`, { chargeId: id, enrollmentId, label: v.label, amount: v.amountTaka });
+  await notifyCharge(db, actor, e.studentId, { id, label: v.label, amountMinor: v.amountTaka * 100, dueDate: v.dueDate });
   return true;
 }
 
@@ -764,8 +783,10 @@ export async function applyLateFees(db: D1Database, today: string, amountTaka: n
     doneBy.set(d.enrollmentId, (doneBy.get(d.enrollmentId) ?? new Set()).add(n));
   }
   const inserts: D1PreparedStatement[] = [];
+  const owners: { studentId: string; key: string; label: string }[] = [];
   for (const r of results) {
     for (const s of lateInstallments(ledgerOf(r, r.paidMinor, today), today, graceDays, doneBy.get(r.id) ?? new Set())) {
+      owners.push({ studentId: r.studentId, key: `late-fee:${r.id}:${s.n}`, label: s.label });
       inserts.push(
         db
           .prepare(
@@ -779,7 +800,12 @@ export async function applyLateFees(db: D1Database, today: string, amountTaka: n
   let added = 0;
   for (let i = 0; i < inserts.length; i += 50) {
     const out = await db.batch(inserts.slice(i, i + 50));
-    added += out.reduce((a, o) => a + (o.meta.changes ?? 0), 0);
+    for (const [k, o] of out.entries()) {
+      if (!o.meta.changes) continue;
+      added++;
+      const who = owners[i + k]!;
+      await notifyStudents(db, 'system', [who.studentId], { title: `লেট ফি যোগ হয়েছে: ${taka(amountTaka * 100)}`, body: `${who.label} সময়মতো জমা হয়নি।`, link: '/account/offline/fees', sourceKey: who.key });
+    }
   }
   if (added) await log(db, 'system', 'offline.late_fees', 'offline_charges', { added, amount: amountTaka, graceDays, day: today });
   return added;

@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import Admin from '../../../layouts/Admin.astro';
 import TicketDesk from '../../../components/tickets/TicketDesk.astro';
 import { closeTicket, getTicket, listTickets, parseReply, replyTicket, type TicketStatus } from '../../../server/tickets';
+import { mayOpenPath } from '../../../server/staff';
 
 const base = '/admin/offline/tickets';
 if (Astro.request.method === 'POST') {
@@ -18,6 +19,9 @@ const status = (f in FILTERS ? f : 'active') as TicketStatus | 'active';
 const tickets = await listTickets(env.DB, { status });
 const wanted = Astro.url.searchParams.get('t');
 const open = wanted ? await getTicket(env.DB, wanted) : null;
+const access = { modules: Astro.locals.staffModules ?? [], owner: Astro.locals.staffOwner ?? false, grants: Astro.locals.staffGrants };
+const profile = open?.ticket.offlineStudentId ? `/admin/offline/students/${open.ticket.offlineStudentId}` : open?.ticket.teacherId ? `/admin/offline/teachers/${open.ticket.teacherId}` : '';
+const profileHref = profile && mayOpenPath(access, profile) ? profile : undefined;
 ---
 
 <Admin title="টিকেট">
@@ -31,5 +35,5 @@ const open = wanted ? await getTicket(env.DB, wanted) : null;
   <nav class="tabs" aria-label="ছাঁকুন">
     {Object.entries(FILTERS).map(([k, label]) => <a href={`?status=${k}`} aria-current={k === status ? 'page' : undefined}>{label}</a>)}
   </nav>
-  <TicketDesk tickets={tickets} open={open} base={`${base}?status=${status}`.replace(/\?status=active$/, '')} side="office" />
+  <TicketDesk tickets={tickets} open={open} base={`${base}?status=${status}`.replace(/\?status=active$/, '')} side="office" profileHref={profileHref} />
 </Admin>

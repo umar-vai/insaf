@@ -2,9 +2,10 @@
 import { env } from 'cloudflare:workers';
 import Admin from '../../../layouts/Admin.astro';
 import Icon from '../../../components/Icon.astro';
-import { decideReview, listDonations, listFunds, MANUAL_METHOD_BN, voidDonation, type DonationFilter } from '../../../server/donations';
-import { localsMayDo } from '../../../server/staff';
+import { decideReview, depositVouchers, listDonations, listFunds, MANUAL_METHOD_BN, voidDonation, type DonationFilter } from '../../../server/donations';
+import { localsMayDo, mayOpenPath } from '../../../server/staff';
 import { bnDigits, dateBn, receiptLabel, taka } from '../../../lib/format';
+import { voucherCode } from '../../../server/accounts';
 import DateRange from '../../../components/admin/DateRange.astro';
 import { isOpen, parsePeriod } from '../../../lib/period';
 import { todayDhaka } from '../../../lib/offline';
@@ -22,7 +23,9 @@ if (Astro.request.method === 'POST') {
   const action = form.get('action');
   const ok =
     action === 'void' ? await voidDonation(env.DB, actor, ref, note) : action === 'accept' || action === 'reject' ? await decideReview(env.DB, actor, ref, action === 'accept', note) : false;
-  return Astro.redirect(`/admin/donations${back}&${ok ? 'saved=1' : 'error=reason'}`, 303);
+  // A gift already deposited in the accounts cannot be voided before its voucher is.
+  const deposited = !ok && action === 'void' && (await depositVouchers(env.DB, [ref])).has(ref);
+  return Astro.redirect(`/admin/donations${back}&${ok ? 'saved=1' : `error=${deposited ? 'deposited' : 'reason'}`}`, 303);
 }
 
 const p = Astro.url.searchParams;
@@ -38,6 +41,10 @@ const filter: DonationFilter = {
   source: p.get('source') ?? undefined,
 };
 const [funds, list] = await Promise.all([listFunds(env.DB, { all: true }), listDonations(env.DB, filter, 500)]);
+const entriesPage = '/admin/offline/accounts/entries';
+const seesAccounts = mayOpenPath({ modules: Astro.locals.staffModules ?? [], owner: Astro.locals.staffOwner ?? false, grants: Astro.locals.staffGrants }, entriesPage);
+const deposits = seesAccounts ? await depositVouchers(env.DB, list.rows.map((d) => d.reference)) : new Map<string, { id: string; voucherNo: number }>();
+const mayDeposit = localsMayDo(Astro.locals, 'accounts', 'full');
 const STATUS: Record<string, string> = { counted: 'নিশ্চিত দান', review: 'যাচাই বাকি', pending: 'পেমেন্ট শুরু হয়েছে', failed: 'ব্যর্থ', cancelled: 'বাতিল (দাতা)', voided: 'বাতিল (অফিস)', '': 'সব' };
 const STATUS_BN: Record<string, string> = { paid: 'পরিশোধিত', review: 'যাচাই বাকি', pending: 'অসম্পূর্ণ', failed: 'ব্যর্থ', cancelled: 'বাতিল' };
 const back = `?${p.toString()}`;
@@ -57,6 +64,8 @@ const csv = `/admin/donations/export.csv?${p.toString()}`;
       <a class="button" href="/admin/donations/record"><Icon name="plus" /> অফিসে পাওয়া দান</a>
     </div>
   </header>
+
+  {p.get('error') === 'deposited' && <p class="note note--bad" role="alert">এই দান হিসাব খাতায় জমা দেখানো আছে। আগে <a href={entriesPage}>অন্যান্য আয়</a> থেকে সেই ভাউচার বাতিল করুন, তারপর দানটি বাতিল করা যাবে।</p>}
 
   <form class="card filters" method="get">
     <label class="field"><span>তহবিল</span><select name="fund"><option value="">সব তহবিল</option>{funds.map((f) => <option value={f.id} selected={f.id === filter.fundId}>{f.title}</option>)}</select></label>
@@ -121,6 +130,11 @@ const csv = `/admin/donations/export.csv?${p.toString()}`;
                         </form>
                       )}
                       {d.status === 'paid' && !d.voidedAt && <a href={`/donate/done?ref=${d.reference}`} target="_blank">রসিদ</a>}
+                      {deposits.has(d.reference) ? (
+                        <small><br /><a href={`/admin/offline/accounts/voucher/${deposits.get(d.reference)!.id}`} target="_blank">হিসাবে জমা {voucherCode('income', deposits.get(d.reference)!.voucherNo)}</a></small>
+                      ) : mayDeposit && d.status === 'paid' && !d.voidedAt && (
+                        <small><br /><a href={`${entriesPage}?donation=${encodeURIComponent(d.reference)}#new`}>হিসাবে জমা লিখুন</a></small>
+                      )}
                     </td>
                   </tr>
                 );

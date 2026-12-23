@@ -394,6 +394,17 @@ export async function recordManualDonation(db: D1Database, actor: string, v: Man
 }
 
 /** A wrong office entry is voided with a reason, never deleted. Online gifts cannot be voided here. */
+/** The live accounts voucher of each gift that was deposited in the madrasa's books, by reference. */
+export async function depositVouchers(db: D1Database, references: readonly string[]): Promise<Map<string, { id: string; voucherNo: number }>> {
+  if (!references.length) return new Map();
+  const { results } = await db
+    .prepare(`SELECT d.reference, x.id, x.voucher_no AS voucherNo FROM acc_entries x JOIN donations d ON d.id = x.donation_id
+      JOIN json_each(?) j ON j.value = d.reference WHERE x.voided_at IS NULL`)
+    .bind(JSON.stringify(references))
+    .all<{ reference: string; id: string; voucherNo: number }>();
+  return new Map(results.map((r) => [r.reference, { id: r.id, voucherNo: r.voucherNo }]));
+}
+
 export async function voidDonation(db: D1Database, actor: string, reference: string, reason: string): Promise<boolean> {
   const why = reason.trim().slice(0, 300);
   if (why.length < 3) return false;
